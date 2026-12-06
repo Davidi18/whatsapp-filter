@@ -7,6 +7,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const assert = require('node:assert/strict');
+const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
+const { generateKey } = require('../../scripts/mcp-key');
 const root = path.resolve(__dirname, '../..');
 const artifacts = process.env.UI_ARTIFACT_DIR || path.join(root, 'test-results');
 let app, browser, fixture;
@@ -34,7 +37,9 @@ let app, browser, fixture;
     const probe = createServer().listen(0, '127.0.0.1'); await once(probe, 'listening');
     const port = probe.address().port; await new Promise(resolve => probe.close(resolve));
     const password = randomBytes(24).toString('hex');
+    const agent = JSON.parse(generateKey(['--name', 'app-integration', '--read', 'secondary']));
     const env = { ...process.env, PORT: String(port), ADMIN_USERNAME: 'ui-test', ADMIN_PASSWORD: password,
+        MCP_CLIENTS_JSON: JSON.stringify([agent.client]), MCP_ALLOWED_ORIGINS: '', BASE_URL: 'https://whatsapp-filter.example',
         BAILEYS_ENABLED: 'false', WEBHOOK_URL: 'http://127.0.0.1:9/unused', SECONDARY_WEBHOOK_URL: '',
         ALERTS_WEBHOOK_URL: '', SLACK_WEBHOOK_URL: '', TELEGRAM_BOT_TOKEN: '', ENABLE_MENTION_DETECTION: 'false' };
     delete env.ALLOWED_IPS;
@@ -48,6 +53,19 @@ let app, browser, fixture;
         await new Promise(resolve => setTimeout(resolve, 100));
     }
     assert(ready, 'Isolated test application must become ready');
+    // Exercise the real server mount and credential boundary before UI mocks.
+    const mcp = new Client({ name: 'app-integration', version: '1.0.0' });
+    try {
+        await mcp.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'), {
+            requestInit: { headers: { Authorization: 'Bearer ' + agent.token } }
+        }));
+        const saved = await mcp.callTool({ name: 'whatsapp_messages', arguments: { accountId: 'secondary', chatId: '15559876543' } });
+        assert.equal(saved.structuredContent.messages[0].body, 'secondary saved conversation');
+        assert.equal((await mcp.callTool({ name: 'whatsapp_messages', arguments: { accountId: 'primary', chatId: '15559876543' } })).isError, true);
+        assert.equal((await fetch(base + '/api/baileys/accounts', { headers: { Authorization: 'Bearer ' + agent.token } })).status, 401);
+        assert.equal((await fetch(base + '/mcp', { headers: { Authorization: 'Basic ' + Buffer.from('ui-test:' + password).toString('base64') } })).status, 401);
+    } finally { await mcp.close(); }
+    console.log('PASS: real application MCP mount, secondary archive access, account isolation and separate admin/agent credentials.');
     browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
     const errors = [], dialogs = [], sent = [], keys = [];
