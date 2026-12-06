@@ -1,78 +1,190 @@
 (() => {
     const ids = ['primary', 'secondary'];
+    const labels = { primary: 'Primary number', secondary: 'Second number' };
     const state = new Map();
     const busy = new Set();
-    let revision = 0;
-    let sending = false;
-    let loading = false;
     const cooldowns = new Map();
     const pendingRequests = new Map();
-    const cards = document.getElementById('whatsappAccountCards');
+    const drafts = new Map();
+    const form = document.getElementById('accountSendForm');
+    let active = 'primary';
+    let revision = 0;
+    let session = 0;
+    let sending = false;
+    let loading = false;
+    let lastFreshAt = 0;
+    let refreshFailed = false;
+    try {
+        const saved = sessionStorage.getItem('active-whatsapp-account');
+        if (ids.includes(saved)) active = saved;
+    } catch {}
+    const el = id => document.getElementById(id);
+    const text = (id, value) => { if (el(id).textContent !== value) el(id).textContent = value; };
+    const fresh = () => !refreshFailed && Date.now() - lastFreshAt < 20000;
+    const phone = account => account?.phoneNumber ? '+' + account.phoneNumber.replace(/^\+/, '') : 'No number connected';
+    const identity = id => `${labels[id]}${state.get(id)?.phoneNumber ? ' (' + phone(state.get(id)) + ')' : ''}`;
+    const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
     for (const id of ids) {
-        const label = id === 'primary' ? 'Primary number' : 'Second number';
-        const card = document.createElement('div');
-        card.className = 'account-card';
-        card.innerHTML = `
-            <h3>${label}</h3>
-            <div class="account-state" id="accountState-${id}" aria-live="polite">Checking connection…</div>
-            <label class="account-switch"><input type="checkbox" role="switch" id="sending-${id}" disabled> Allow app to send from ${label.toLowerCase()}</label>
-            <div class="account-controls">
-                <button class="btn btn-small" type="button" data-action="connect">CONNECT</button>
-                <button class="btn btn-small" type="button" data-action="disconnect">DISCONNECT</button>
-                <button class="btn btn-small" type="button" data-action="logout">UNLINK</button>
-            </div>
-            <div class="account-qr hidden" id="accountQR-${id}"></div>
-            <div class="account-pairing hidden" id="accountPairing-${id}">
-                <label for="accountPhone-${id}">Or pair using this number (country code, digits only)</label>
-                <input class="input-field" type="tel" id="accountPhone-${id}" placeholder="972501234567">
-                <button class="btn btn-small" type="button" data-action="pairing-code">GET PAIRING CODE</button>
-                <span class="account-code" id="accountCode-${id}"></span>
+        el(`accountPanel-${id}`).innerHTML = `
+            <div class="account-profile" data-account="${id}">
+                <div class="profile-identity"><div><span class="workspace-eyebrow">${labels[id]}</span><h3 id="profilePhone-${id}">Loading number…</h3></div><span id="profileStatus-${id}" class="connection-pill">Checking</span></div>
+                <p class="profile-purpose">${id === 'primary' ? 'Incoming messages are filtered and forwarded from this number.' : 'Messages composed in this workspace use this number only.'}</p>
+                <label class="permission-control" for="sending-${id}"><span><strong id="permissionLabel-${id}">Checking sending permission</strong><small>Allow the app to send from this number</small></span><span class="switch-track"><input type="checkbox" role="switch" id="sending-${id}" aria-label="Allow app to send from ${labels[id].toLowerCase()}" disabled><span aria-hidden="true"></span></span></label>
+                <details class="account-connection" id="connectionDetails-${id}">
+                    <summary>Connection settings <span aria-hidden="true">⌄</span></summary>
+                    <p id="connectionHelp-${id}" class="account-help"></p>
+                    <div class="account-controls"><button class="btn" type="button" data-action="connect">Connect number</button><button class="btn btn-quiet" type="button" data-action="disconnect">Disconnect</button></div>
+                    <div class="account-qr" id="accountQR-${id}" hidden></div>
+                    <div class="account-pairing" id="accountPairing-${id}" hidden>
+                        <label for="accountPhone-${id}">Or link with a phone number</label><input class="input-field" type="tel" id="accountPhone-${id}" placeholder="Country code + number" autocomplete="off">
+                        <button class="btn btn-quiet" type="button" data-action="pairing-code">Get pairing code</button><span class="account-code" id="accountCode-${id}" aria-live="polite"></span>
+                        <p class="field-hint">WhatsApp → Linked Devices → Link with phone number.</p>
+                    </div>
+                    <div class="account-unlink"><button class="text-danger" type="button" data-action="logout">Unlink this number</button><span>Removes this connection. Pair again to reconnect.</span></div>
+                </details>
             </div>`;
-        cards.appendChild(card);
-        card.querySelector('input[type=checkbox]').addEventListener('change', event => toggleSending(id, event.target.checked));
-        card.querySelectorAll('[data-action]').forEach(button => {
+        el(`sending-${id}`).addEventListener('change', event => toggleSending(id, event.target.checked));
+        el(`accountPanel-${id}`).querySelectorAll('[data-action]').forEach(button => {
             button.disabled = true;
             button.addEventListener('click', () => accountAction(id, button.dataset.action));
         });
-        card.dataset.account = id;
     }
+
+    function statusView(account) {
+        if (!account) return { label: 'Checking', tone: 'muted' };
+        if (!fresh()) return { label: 'Status unavailable', tone: 'warning' };
+        if (!account.enabled) return { label: account.id === 'primary' ? 'Webhook mode' : 'Not enabled', tone: 'muted' };
+        if (account.requiresRepair) return { label: 'Re-pair needed', tone: 'warning' };
+        return ({ connected: { label: 'Connected', tone: 'success' }, waiting_qr: { label: 'Pair your phone', tone: 'warning' }, connecting: { label: 'Connecting', tone: 'info' } })[account.status] || { label: 'Disconnected', tone: 'muted' };
+    }
+    function renderAccount(id) {
+        const account = state.get(id);
+        const view = statusView(account);
+        for (const prefix of ['tabStatus', 'profileStatus']) {
+            text(`${prefix}-${id}`, view.label);
+            el(`${prefix}-${id}`).dataset.tone = view.tone;
+        }
+        const number = account ? !account.enabled && id === 'primary' ? 'Incoming webhook' : phone(account) : 'Loading number…';
+        text(`tabPhone-${id}`, number);
+        text(`profilePhone-${id}`, number);
+        const checkbox = el(`sending-${id}`);
+        if (!busy.has(id)) checkbox.checked = !!account?.sendingEnabled;
+        checkbox.disabled = sending || !fresh() || busy.has(id) || !account?.enabled;
+        text(`permissionLabel-${id}`, !account ? 'Checking permission' : account.sendingEnabled ? 'Sending enabled' : 'Sending paused');
+        el(`accountPanel-${id}`).querySelectorAll('[data-action]').forEach(button => {
+            const action = button.dataset.action;
+            button.disabled = sending || !fresh() || busy.has(id) || !account?.enabled ||
+                (action === 'connect' && ['connected', 'connecting'].includes(account?.status)) ||
+                (action === 'disconnect' && account?.status === 'disconnected');
+        });
+        const waiting = account?.status === 'waiting_qr';
+        el(`accountPairing-${id}`).hidden = !waiting;
+        if (!waiting) {
+            text(`accountCode-${id}`, '');
+            el(`accountQR-${id}`).replaceChildren();
+            el(`accountQR-${id}`).hidden = true;
+        }
+        text(`connectionHelp-${id}`, !account?.enabled ? 'Direct WhatsApp connections are disabled on this server.' : account.status === 'connected' ? 'Disconnect keeps the linked session so you can reconnect later.' : waiting ? 'Use WhatsApp on this number’s phone to scan the QR code or enter a pairing code.' : account.requiresRepair ? 'This number needs to be paired again. Unlink it below, then connect and pair your phone.' : 'Connect this number to link WhatsApp. Your other number stays connected.');
+        if (account?.enabled && account.status !== 'connected' && el(`connectionDetails-${id}`).dataset.lastStatus !== account.status) {
+            el(`connectionDetails-${id}`).open = true;
+        }
+        if (account?.status === 'connected' && el(`connectionDetails-${id}`).dataset.lastStatus && el(`connectionDetails-${id}`).dataset.lastStatus !== 'connected') {
+            el(`connectionDetails-${id}`).open = false;
+        }
+        el(`connectionDetails-${id}`).dataset.lastStatus = account?.status || '';
+        if (id === 'primary') el('importGroupsBtn').classList.toggle('hidden', !account?.enabled);
+    }
+    function renderSender() {
+        const account = state.get(active);
+        const wait = Math.max(0, Math.ceil(((cooldowns.get(active) || 0) - Date.now()) / 1000));
+        const ready = fresh() && account?.enabled && account.sendingEnabled && account.status === 'connected';
+        el('sendAccountButton').disabled = !ready || sending || wait > 0 || busy.has(active);
+        text('sendAccountButton', sending ? 'Sending…' : wait ? `Wait ${wait}s` : 'Send message');
+        for (const id of ['sendRecipient', 'sendText']) el(id).disabled = sending;
+        document.querySelectorAll('[data-account-tab]').forEach(button => { button.disabled = sending; });
+        text('composerAccountLabel', labels[active]);
+        text('composerPhone', account ? phone(account) : 'Loading number…');
+        text('composerPermission', !fresh() ? 'Checking' : account?.sendingEnabled ? 'Sending on' : 'Sending paused');
+        el('composerPermission').dataset.enabled = String(fresh() && !!account?.sendingEnabled);
+        let guidance = 'Messages go only from the number shown above. You can review the sender before confirming.';
+        let fix = '';
+        if (!fresh()) { guidance = 'Connection status is unavailable. Refresh it before sending; your draft stays here.'; fix = 'Refresh status'; }
+        else if (!account?.enabled) guidance = 'Direct sending is not enabled on this server. Incoming webhook filtering remains available in the primary workspace.';
+        else if (account.status !== 'connected') { guidance = account.status === 'waiting_qr' ? 'Pair this number using its QR code or pairing code in Connection settings.' : account.status === 'connecting' ? 'Connecting this number. You can write your draft while you wait.' : 'Connect this number before sending. Your draft stays in this workspace.'; if (!['waiting_qr', 'connecting'].includes(account.status)) fix = 'Connect number'; }
+        else if (!account.sendingEnabled) { guidance = 'Sending is paused for this number. Enable it when you are ready to send.'; fix = 'Enable sending'; }
+        else if (wait) guidance = `You can send another message from this number in ${wait} seconds.`;
+        text('senderSummaryText', guidance);
+        text('senderFixButton', fix);
+        el('senderFixButton').hidden = !fix;
+        el('senderFixButton').disabled = sending || busy.has(active) || loading;
+        el('senderSummary').dataset.ready = String(ready && !wait);
+    }
+    function updateDraft() {
+        drafts.set(active, { recipient: el('sendRecipient').value, message: el('sendText').value, result: el('sendAccountResult').textContent, resultTone: el('sendAccountResult').dataset.tone });
+        for (const id of ids) {
+            const draft = drafts.get(id);
+            el(`tabDraft-${id}`).hidden = !draft?.message && (!draft?.recipient || draft.resultTone === 'success');
+        }
+        text('messageCount', `${el('sendText').value.length.toLocaleString('en')} / 10,000`);
+    }
+    function selectAccount(id, save = true) {
+        if (!ids.includes(id) || sending) return;
+        if (save) updateDraft();
+        active = id;
+        el('sendAccount').value = id;
+        try { sessionStorage.setItem('active-whatsapp-account', id); } catch {}
+        document.querySelectorAll('[data-account-tab]').forEach(button => {
+            const selected = button.dataset.accountTab === id;
+            button.setAttribute('aria-selected', String(selected));
+            button.tabIndex = selected ? 0 : -1;
+            el(`workspace-${button.dataset.accountTab}`).hidden = !selected;
+        });
+        el(`composeHost-${id}`).appendChild(form);
+        const draft = drafts.get(id) || {};
+        el('sendRecipient').value = draft.recipient || '';
+        el('sendText').value = draft.message || '';
+        showResult(draft.result || '', draft.resultTone || '');
+        if (id === 'primary' && (draft.message || draft.recipient)) el('primaryCompose').open = true;
+        updateDraft();
+        renderSender();
+    }
+    function setupTabs(selector, choose) {
+        const buttons = Array.from(document.querySelectorAll(selector));
+        buttons.forEach((button, index) => {
+            button.addEventListener('click', () => choose(button));
+            button.addEventListener('keydown', event => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || sending) return;
+                event.preventDefault();
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+                choose(buttons[next]); buttons[next].focus();
+            });
+        });
+    }
+    setupTabs('[data-account-tab]', button => selectAccount(button.dataset.accountTab));
+    setupTabs('[data-primary-view]', button => {
+        document.querySelectorAll('[data-primary-view]').forEach(tab => {
+            const selected = tab === button;
+            tab.setAttribute('aria-selected', String(selected)); tab.tabIndex = selected ? 0 : -1;
+            el(`primaryView-${tab.dataset.primaryView}`).hidden = !selected;
+        });
+    });
+    el('goToPrimary').addEventListener('click', () => { selectAccount('primary'); el('accountTab-primary').focus(); });
+    for (const id of ['sendText', 'sendRecipient']) el(id).addEventListener('input', () => { showResult('', ''); updateDraft(); });
+    el('senderSummary').innerHTML = '<span id="senderSummaryText"></span><button type="button" id="senderFixButton" hidden></button>';
+    el('senderFixButton').addEventListener('click', () => {
+        const account = state.get(active);
+        if (!fresh()) return window.loadWhatsAppAccounts();
+        if (account?.status !== 'connected') return accountAction(active, 'connect');
+        return toggleSending(active, true);
+    });
+    el('refreshAccountsButton').addEventListener('click', () => window.loadWhatsAppAccounts());
+
     async function api(path, options = {}) {
-        const response = await authFetch('/api/baileys/accounts' + path, options);
+        const response = await authFetch('/api/baileys/accounts' + path, { ...(!options.method ? { signal: AbortSignal.timeout(10000) } : {}), ...options });
         const data = await response.json();
         if (!response.ok) throw Object.assign(new Error(data.error || 'Request failed'), { code: data.code, retryAfterSeconds: data.retryAfterSeconds });
         return data;
-    }
-    const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    function render(account) {
-        const id = account.id;
-        const card = cards.querySelector(`[data-account="${id}"]`);
-        document.getElementById(`accountState-${id}`).textContent = account.enabled
-            ? `${account.phoneNumber ? '+' + account.phoneNumber + ' · ' : ''}${account.status.replaceAll('_', ' ')}${account.requiresRepair ? ' · Re-pairing required' : ''}`
-            : 'WhatsApp direct connection is not enabled on this server.';
-        const checkbox = document.getElementById(`sending-${id}`);
-        if (!busy.has(id)) checkbox.checked = account.sendingEnabled;
-        checkbox.disabled = busy.has(id) || !account.enabled;
-        card.querySelectorAll('[data-action]').forEach(button => {
-            button.disabled = busy.has(id) || !account.enabled || (button.dataset.action === 'connect' && ['connected', 'connecting'].includes(account.status));
-        });
-        const waiting = account.status === 'waiting_qr';
-        document.getElementById(`accountPairing-${id}`).classList.toggle('hidden', !waiting);
-        if (!waiting) {
-            document.getElementById(`accountCode-${id}`).textContent = '';
-            document.getElementById(`accountQR-${id}`).replaceChildren();
-            document.getElementById(`accountQR-${id}`).classList.add('hidden');
-        }
-    }
-    function renderSender() {
-        const account = state.get(document.getElementById('sendAccount').value);
-        const ready = account?.enabled && account?.sendingEnabled && account?.status === 'connected';
-        const wait = Math.max(0, Math.ceil(((cooldowns.get(account?.id) || 0) - Date.now()) / 1000));
-        document.getElementById('sendAccountButton').disabled = !ready || sending || wait > 0 || busy.has(account?.id);
-        document.getElementById('sendAccountButton').textContent = sending ? 'SENDING…' : wait ? `WAIT ${wait}s` : 'SEND MESSAGE';
-        for (const id of ['sendAccount', 'sendRecipient', 'sendText']) document.getElementById(id).disabled = sending;
-        document.getElementById('senderSummary').textContent = account
-            ? `${account.label}${account.phoneNumber ? ' (+' + account.phoneNumber + ')' : ''}: ${!account.sendingEnabled ? 'sending is OFF' : account.status !== 'connected' ? 'connect this number before sending' : 'ready to send'}.`
-            : 'Sender status unavailable.';
     }
     window.loadWhatsAppAccounts = async () => {
         if (loading || busy.size) return;
@@ -81,110 +193,117 @@
         try {
             const data = await api('');
             if (version !== revision) return;
-            document.getElementById('accountsLoadError').textContent = '';
-            for (const account of data.accounts) {
-                if (!ids.includes(account.id)) continue;
-                state.set(account.id, account);
-                render(account);
-                if (account.status === 'waiting_qr' && account.hasQRCode) {
-                    const qr = await api(`/${account.id}/qrcode`);
-                    if (version !== revision) return;
-                    const container = document.getElementById(`accountQR-${account.id}`);
+            if (!ids.every(id => data.accounts?.some(account => account.id === id))) throw new Error('Incomplete account status');
+            lastFreshAt = Date.now(); refreshFailed = false;
+            el('accountsLoadError').hidden = true;
+            for (const account of data.accounts) if (ids.includes(account.id)) state.set(account.id, account);
+            ids.forEach(renderAccount); renderSender();
+            await Promise.all(ids.map(async id => {
+                const account = state.get(id);
+                if (account.status !== 'waiting_qr' || !account.hasQRCode) return;
+                const container = el(`accountQR-${id}`);
+                try {
+                    const qr = await api(`/${id}/qrcode`);
+                    if (version !== revision || state.get(id)?.status !== 'waiting_qr') return;
                     if (qr.available && /^data:image\/png;base64,/.test(qr.base64)) {
-                        const image = document.createElement('img');
-                        image.src = qr.base64;
-                        image.alt = `Scan to connect ${account.label.toLowerCase()}`;
-                        const instructions = document.createElement('p');
-                        instructions.className = 'accounts-help';
-                        instructions.textContent = 'On this number’s phone: WhatsApp → Settings → Linked Devices → Link a Device.';
-                        container.replaceChildren(image, instructions);
-                        container.classList.remove('hidden');
+                        const image = document.createElement('img'); image.src = qr.base64; image.alt = `QR code for ${labels[id].toLowerCase()}`;
+                        const instructions = document.createElement('p'); instructions.textContent = 'On this phone: WhatsApp → Linked Devices → Link a device.';
+                        container.replaceChildren(image, instructions); container.hidden = false;
                     }
+                } catch {
+                    if (version !== revision) return;
+                    container.textContent = 'Could not load the QR code. Refresh status or use a pairing code.'; container.hidden = false;
                 }
-            }
-            renderSender();
+            }));
         } catch (error) {
-            document.getElementById('accountsLoadError').textContent = `Could not refresh WhatsApp numbers: ${error.message}`;
-            document.getElementById('sendAccountButton').disabled = true;
-        } finally { loading = false; }
+            if (version !== revision) return;
+            refreshFailed = true;
+            text('accountsLoadErrorText', `Could not refresh connection status. ${error.message}`);
+            el('accountsLoadError').hidden = false;
+            ids.forEach(renderAccount);
+        } finally { loading = false; renderSender(); }
     };
     async function mutate(id, action) {
-        if (busy.has(id)) return;
-        busy.add(id); revision++;
-        if (state.has(id)) render(state.get(id));
-        renderSender();
+        if (sending || busy.has(id) || !fresh()) return;
+        const currentSession = session;
+        busy.add(id); revision++; renderAccount(id); renderSender();
         try { await action(); }
-        catch (error) { showToast(error.message, 'error'); }
+        catch (error) { if (currentSession === session) showToast(`${labels[id]}: ${error.message}`, 'error'); }
         finally {
             busy.delete(id);
-            if (state.has(id)) render(state.get(id));
-            renderSender();
-            await window.loadWhatsAppAccounts();
+            if (currentSession === session) { renderAccount(id); renderSender(); await window.loadWhatsAppAccounts(); }
         }
     }
     async function toggleSending(id, value) {
         await mutate(id, async () => {
+            const currentSession = session;
             const account = await api(`/${id}/settings`, json('PATCH', { sendingEnabled: value }));
+            if (currentSession !== session) return;
             state.set(id, account);
-            showToast(`${account.label}: sending ${value ? 'ON' : 'OFF'}`);
+            showToast(`${identity(id)}: sending ${value ? 'enabled' : 'paused'}`);
         });
     }
     async function accountAction(id, action) {
-        if (action === 'logout' && !confirm(`Unlink ${state.get(id)?.label || id}? This number will need a new QR scan or pairing code.`)) return;
+        if (action === 'logout' && !confirm(`Unlink ${identity(id)}? Only this number will be disconnected. Pair it again to reconnect.`)) return;
         await mutate(id, async () => {
-            const body = action === 'pairing-code' ? { phone: document.getElementById(`accountPhone-${id}`).value.trim() } : {};
+            const currentSession = session;
+            const body = action === 'pairing-code' ? { phone: el(`accountPhone-${id}`).value.replace(/[\s()+-]/g, '') } : {};
             const result = await api(`/${id}/${action}`, json('POST', body));
-            if (action === 'pairing-code') document.getElementById(`accountCode-${id}`).textContent = result.code;
-            showToast(action === 'pairing-code' ? 'Enter this code in WhatsApp → Linked Devices → Link with phone number' : 'Account updated');
+            if (currentSession !== session) return;
+            if (action === 'pairing-code') text(`accountCode-${id}`, result.code);
+            showToast(`${identity(id)}: ${action === 'pairing-code' ? 'pairing code ready' : 'connection updated'}`);
         });
     }
-    document.getElementById('sendAccount').addEventListener('change', renderSender);
-    setInterval(renderSender, 1000);
     async function requestIdFor(id, to, message) {
         const payload = JSON.stringify([id, to, message]);
-        // Persist only a digest and random request ID, never the message text.
         const digest = window.crypto.subtle
-            ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload))), byte => byte.toString(16).padStart(2, '0')).join('')
-            : null;
+            ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload))), byte => byte.toString(16).padStart(2, '0')).join('') : null;
         let previous = pendingRequests.get(id);
-        if (!previous && digest) {
-            try { previous = JSON.parse(sessionStorage.getItem(`pending-send-${id}`)); } catch {}
-        }
+        if (!previous && digest) { try { previous = JSON.parse(sessionStorage.getItem(`pending-send-${id}`)); } catch {} }
         const signature = digest || payload;
         if (previous?.signature === signature) return previous.requestId;
         const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-        const pending = { signature, requestId };
-        pendingRequests.set(id, pending);
-        if (digest) {
-            try { sessionStorage.setItem(`pending-send-${id}`, JSON.stringify(pending)); } catch {}
-        }
+        const pending = { signature, requestId }; pendingRequests.set(id, pending);
+        if (digest) { try { sessionStorage.setItem(`pending-send-${id}`, JSON.stringify(pending)); } catch {} }
         return requestId;
     }
-    document.getElementById('accountSendForm').addEventListener('submit', async event => {
+    function showResult(message, tone) {
+        text('sendAccountResult', message); el('sendAccountResult').hidden = !message; el('sendAccountResult').dataset.tone = tone;
+    }
+    form.addEventListener('submit', async event => {
         event.preventDefault();
-        if (sending || document.getElementById('sendAccountButton').disabled) return;
-        const id = document.getElementById('sendAccount').value;
+        if (sending || el('sendAccountButton').disabled) return;
+        const id = active;
         const account = state.get(id);
-        const to = document.getElementById('sendRecipient').value.trim();
-        const message = document.getElementById('sendText').value;
-        if (!message.trim()) { showToast('Enter a message', 'error'); return; }
-        if (!confirm(`Send this message from ${account.label} (+${account.phoneNumber}) to ${to}?`)) return;
-        sending = true; renderSender();
-        const resultElement = document.getElementById('sendAccountResult');
-        resultElement.textContent = 'Sending…';
+        const to = el('sendRecipient').value.replace(/[\s()-]/g, '');
+        const message = el('sendText').value;
+        if (!/^\+?\d{7,15}$/.test(to)) { showResult('Enter one phone number with its country code, for example +972501234567.', 'error'); el('sendRecipient').focus(); return; }
+        if (!message.trim()) { showResult('Write a message before sending.', 'error'); el('sendText').focus(); return; }
+        if (!confirm(`Send this message from ${identity(id)} to ${to}?`)) return;
+        const currentSession = session;
+        sending = true; ids.forEach(renderAccount); renderSender(); showResult('Sending your message…', 'pending');
         try {
             const requestId = await requestIdFor(id, to, message);
-            const options = json('POST', { to, message });
-            options.headers['Idempotency-Key'] = requestId;
+            const options = json('POST', { to, message }); options.headers['Idempotency-Key'] = requestId;
             const result = await api(`/${id}/send`, options);
-            resultElement.textContent = `${result.replayed ? 'Previously sent' : 'Sent'} from ${account.label} (+${account.phoneNumber}). Message ID: ${result.messageId}`;
-            pendingRequests.delete(id);
-            try { sessionStorage.removeItem(`pending-send-${id}`); } catch {}
-            cooldowns.set(id, Date.now() + (account.minSendIntervalMs ?? 10000));
-            document.getElementById('sendText').value = '';
+            if (currentSession !== session) return;
+            showResult(`${result.replayed ? 'Previously sent' : 'Sent'} from ${labels[id]} (${phone(account)}) to ${to}.`, 'success');
+            pendingRequests.delete(id); try { sessionStorage.removeItem(`pending-send-${id}`); } catch {}
+            cooldowns.set(id, Date.now() + (account.minSendIntervalMs ?? 10000)); el('sendText').value = '';
         } catch (error) {
+            if (currentSession !== session) return;
             if (error.retryAfterSeconds) cooldowns.set(id, Date.now() + error.retryAfterSeconds * 1000);
-            resultElement.textContent = `Could not confirm sending: ${error.message}. Check WhatsApp before retrying.`;
-        } finally { sending = false; renderSender(); }
+            showResult(`Could not confirm sending: ${error.message}. Check WhatsApp before retrying.`, 'error');
+        } finally { if (currentSession === session) { sending = false; updateDraft(); ids.forEach(renderAccount); renderSender(); } }
     });
+    window.resetWhatsAppWorkspace = () => {
+        session++; revision++; state.clear(); busy.clear(); drafts.clear(); pendingRequests.clear(); cooldowns.clear();
+        lastFreshAt = 0; refreshFailed = false; sending = false;
+        el('sendRecipient').value = ''; el('sendText').value = ''; showResult('', '');
+        ids.forEach(id => { el(`accountPhone-${id}`).value = ''; el(`connectionDetails-${id}`).open = false; });
+        selectAccount('primary', false); ids.forEach(renderAccount);
+    };
+    window.addEventListener('offline', () => { refreshFailed = true; ids.forEach(renderAccount); renderSender(); });
+    setInterval(() => { if (lastFreshAt && !fresh()) ids.forEach(renderAccount); renderSender(); }, 1000);
+    selectAccount(active, false);
 })();

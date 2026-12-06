@@ -706,12 +706,14 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Two WhatsApp numbers and outgoing permissions
 
-With `BAILEYS_ENABLED=true`, the admin screen includes **WhatsApp Numbers & Sending**:
+The admin screen separates the two numbers into dedicated workspaces. With `BAILEYS_ENABLED=true`, each number has its own direct WhatsApp connection:
 
-- **Primary number** keeps the existing incoming filtering, webhook forwarding, group import, and connection monitoring. Its existing session stays in `config/baileys_auth`; no re-pairing is needed for this update.
-- **Second number** is an independent, manual outgoing account. Click **Connect**, then scan its own QR code or request a pairing code using that number. Incoming messages from this account are not forwarded through the primary filter.
+- **Primary number — Inbox & filtering** keeps the existing incoming filtering, webhook forwarding, group import, and connection monitoring. Tools are organized under **Activity**, **Contacts & groups**, and **Routing & alerts**. Its existing session stays in `config/baileys_auth`; no re-pairing is needed for this update.
+- **Second number — Outgoing messages** is an independent, manual outgoing workspace. Open its **Connection settings**, click **Connect number**, then scan its own QR code or request a pairing code using that number. Incoming messages from this account are not forwarded through the primary filter.
 - **Allow app to send** controls application-initiated sending separately for each account. The second number starts with sending **off**. The primary starts **on** to preserve the existing sending API. Turning sending off does not disconnect WhatsApp or prevent messages sent using the phone itself.
-- Select **Send from**, enter one recipient with a country code, and write the message. The sender's connected phone number is displayed before sending. There is no automatic fallback to the other number and no bulk-send feature.
+- Choose a number using the tabs at the top. The composer belongs only to the selected workspace; the primary composer is under **Send a message from the primary number**. Enter one recipient with a country code and write the message. The sender's connected phone number is displayed in the form and in the confirmation. There is no automatic fallback to the other number and no bulk-send feature.
+- Each workspace keeps its own draft and send result when switching numbers. Drafts are held in memory and cleared on reload or logout. The selected workspace is remembered within the browser tab. Switching numbers, changing connection settings, and editing the message are disabled while a send is pending.
+- Connection controls stay with their number. Sending is disabled when status cannot be refreshed or is more than 20 seconds old; **Refresh status** recovers without losing the draft. The second workspace never shows the primary number's contacts, events, or routing settings.
 - **Disconnect** retains the selected number's session. **Unlink** clears only that number's session and requires pairing again. The second number reconnects on server restart after Connect, unless explicitly disconnected/unlinked.
 
 Keep the entire `config/` volume persistent. The second session uses `config/baileys_auth_secondary`, its LID mappings use `config/lid-map-secondary.json`, and sending permissions/secondary auto-connect are stored atomically in `config/baileys-accounts.json`. If this settings file is corrupt or unreadable, startup fails rather than silently restoring permissive defaults. With Baileys disabled, the existing Evolution webhook workflow still works, but neither account can send via Baileys.
@@ -735,6 +737,8 @@ All endpoints require the same admin Basic or Bearer authentication as the exist
 Sending returns `403` when that account's switch is off, `409` when Baileys is disabled or that account is disconnected, and `400` for invalid content. A successful response identifies `accountId` and `messageId`; it is not a delivery/read receipt. Existing `/api/baileys/send` remains a **primary-only** alias and respects the primary switch. Existing primary connection endpoints remain supported. Send requests are not retried automatically; if the HTTP result is lost, check WhatsApp before retrying to avoid duplicates.
 
 Run `npm test` for local account isolation, persistence, permission, validation, and HTTP API checks. Tests use fake WhatsApp sockets and never send real messages. Live pairing and delivery must be verified separately with the intended numbers.
+
+For browser regression checks, install Chromium with `npx playwright install chromium`, then run `npm run test:ui`. Alternatively, use an existing browser with `CHROMIUM_PATH=/usr/bin/chromium npm run test:ui`. The suite starts an isolated application with temporary config, mocks the account API, and checks workspace navigation, separate drafts/results, sender selection, QR/pairing isolation, pending-send controls, lost-response replay, stale-status handling, and mobile layout. Screenshots are saved in `test-results/` (or `UI_ARTIFACT_DIR`). CI runs both test suites.
 
 ### Duplicate prevention and pacing
 
