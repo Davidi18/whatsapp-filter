@@ -7,13 +7,15 @@ const fs = require('fs').promises;
 const path = require('path');
 const logger = require('../utils/logger');
 
-const MEDIA_DIR = path.join(__dirname, '..', 'config', 'media');
+function createMediaStore(options = {}) {
+const MEDIA_DIR = options.directory || path.join(__dirname, '..', 'config', 'media');
 const MAX_MEDIA_FILES = parseInt(process.env.MAX_MEDIA_FILES) || 500;
 const MAX_MEDIA_SIZE = parseInt(process.env.MAX_MEDIA_SIZE) || 10 * 1024 * 1024; // 10MB default
 
 // Track stored media: { id: { path, mimeType, size, timestamp } }
 let mediaIndex = {};
-const INDEX_FILE = path.join(__dirname, '..', 'config', 'media_index.json');
+const INDEX_FILE = options.indexFile || path.join(__dirname, '..', 'config', 'media_index.json');
+const writeIndex = require('../utils/atomicJson').createJsonWriter(INDEX_FILE);
 
 /**
  * Initialize media storage
@@ -51,7 +53,7 @@ async function saveMedia(messageId, buffer, mimeType) {
 
   try {
     const ext = getExtFromMime(mimeType);
-    const mediaId = `${messageId}_${Date.now()}`;
+    const mediaId = `${String(messageId).replace(/[^a-zA-Z0-9_-]/g, '_')}_${require('node:crypto').randomBytes(8).toString('hex')}`;
     const fileName = `${mediaId}${ext}`;
     const filePath = path.join(MEDIA_DIR, fileName);
 
@@ -94,7 +96,7 @@ function getMedia(mediaId) {
  */
 async function saveIndex() {
   try {
-    await fs.writeFile(INDEX_FILE, JSON.stringify(mediaIndex, null, 2));
+    await writeIndex(mediaIndex);
   } catch (error) {
     logger.error('Failed to save media index', { error: error.message });
   }
@@ -157,9 +159,14 @@ function getStats() {
   };
 }
 
-module.exports = {
+return {
   init,
   saveMedia,
   getMedia,
   getStats
 };
+
+}
+
+module.exports = createMediaStore();
+module.exports.createMediaStore = createMediaStore;

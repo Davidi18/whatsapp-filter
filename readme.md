@@ -704,23 +704,42 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 > *"Because not every WhatsApp message deserves your attention"*
 
-## Two WhatsApp numbers and outgoing permissions
+## Two independent WhatsApp workspaces
 
-The admin screen separates the two numbers into dedicated workspaces. With `BAILEYS_ENABLED=true`, each number has its own direct WhatsApp connection:
+The original green terminal design is retained. Choose **Primary number** or **Second number** at the top; the active number and its phone number stay visible above four tools shared by both accounts:
 
-- **Primary number — Inbox & filtering** keeps the existing incoming filtering, webhook forwarding, group import, and connection monitoring. Tools are organized under **Activity**, **Contacts & groups**, and **Routing & alerts**. Its existing session stays in `config/baileys_auth`; no re-pairing is needed for this update.
-- **Second number — Outgoing messages** is an independent, manual outgoing workspace. Open its **Connection settings**, click **Connect number**, then scan its own QR code or request a pairing code using that number. Incoming messages from this account are not forwarded through the primary filter.
-- **Allow app to send** controls application-initiated sending separately for each account. The second number starts with sending **off**. The primary starts **on** to preserve the existing sending API. Turning sending off does not disconnect WhatsApp or prevent messages sent using the phone itself.
-- Choose a number using the tabs at the top. The composer belongs only to the selected workspace; the primary composer is under **Send a message from the primary number**. Enter one recipient with a country code and write the message. The sender's connected phone number is displayed in the form and in the confirmation. There is no automatic fallback to the other number and no bulk-send feature.
-- Each workspace keeps its own draft and send result when switching numbers. Drafts are held in memory and cleared on reload or logout. The selected workspace is remembered within the browser tab. Switching numbers, changing connection settings, and editing the message are disabled while a send is pending.
-- Connection controls stay with their number. Sending is disabled when status cannot be refreshed or is more than 20 seconds old; **Refresh status** recovers without losing the draft. The second workspace never shows the primary number's contacts, events, or routing settings.
-- **Disconnect** retains the selected number's session. **Unlink** clears only that number's session and requires pairing again. The second number reconnects on server restart after Connect, unless explicitly disconnected/unlinked.
+- **Messages**: saved conversations, including incoming/outgoing direction and attachments. The expandable **Activity & delivery log** contains recent filtered/forwarded events and statistics.
+- **Contacts & groups**: a separate allowlist, custom types, and WhatsApp group import for the selected number.
+- **Send message**: one recipient and a draft belonging only to this number. The confirmation identifies the sending number. Drafts/results survive switching numbers, but drafts clear on reload or logout.
+- **Settings**: this number's connection/QR/pairing controls, sending switch, webhook routing, alerts and configuration backup/restore.
 
-Keep the entire `config/` volume persistent. The second session uses `config/baileys_auth_secondary`, its LID mappings use `config/lid-map-secondary.json`, and sending permissions/secondary auto-connect are stored atomically in `config/baileys-accounts.json`. If this settings file is corrupt or unreadable, startup fails rather than silently restoring permissive defaults. With Baileys disabled, the existing Evolution webhook workflow still works, but neither account can send via Baileys.
+With `BAILEYS_ENABLED=true`, both numbers receive, filter and save messages using their own allowlists. The second number starts with an empty allowlist: add its contacts/groups to begin saving their messages. **Sending paused does not pause receiving or saving.** Incoming messages are saved before webhook forwarding, and a webhook is optional. Existing saved conversations remain available when a number is disconnected. This update does not import earlier Green API history or fetch a complete WhatsApp archive.
+
+The sending switch starts **off** for the second number and preserves the existing primary setting. There is no bulk send or automatic fallback to another sender. Account switching is locked while sending or saving settings; stale responses from the previous account cannot update the new workspace. Sending is also blocked if connection status is unavailable or over 20 seconds old.
+
+**Disconnect** keeps the selected session. **Unlink** removes only that session and requires pairing again. Unlinking does not delete its saved messages or settings. Existing linked numbers do not need to be paired again for this update.
+
+Keep the entire `config/` volume persistent:
+
+| Data | Primary number | Second number |
+| --- | --- | --- |
+| WhatsApp session | `config/baileys_auth/` (unchanged) | `config/baileys_auth_secondary/` (unchanged) |
+| LID mappings | `config/lid-map.json` | `config/lid-map-secondary.json` |
+| Contacts, routing, alerts | `config/contacts.json` | `config/accounts/secondary/contacts.json` |
+| Saved conversations | `config/messages.json` | `config/accounts/secondary/messages.json` |
+| Events and counters | `config/stats.json` | `config/accounts/secondary/stats.json` |
+| Attachments and index | `config/media/`, `config/media_index.json` | `config/accounts/secondary/media/`, `config/accounts/secondary/media_index.json` |
+
+`config/baileys-accounts.json` still holds the independent send permissions and secondary auto-connect setting. Legacy primary files stay in place; no history is copied between accounts. Configuration/message writes use serialized atomic replacement. Each archive retains up to `MAX_MESSAGES_PER_PHONE` (default 100) per conversation and `MAX_TOTAL_MESSAGES` (default 5000) per number. Media limits remain `MAX_MEDIA_FILES` (default 500) and `MAX_MEDIA_SIZE` (default 10 MB per file), independently per number. Old entries are removed at these limits.
+
+Configure secondary webhooks in its **Settings**, or use the `SECONDARY_ACCOUNT_` prefix for its environment settings, for example `SECONDARY_ACCOUNT_WEBHOOK_URL`, `SECONDARY_ACCOUNT_ALERTS_WEBHOOK_URL`, `SECONDARY_ACCOUNT_TELEGRAM_BOT_TOKEN` and `SECONDARY_ACCOUNT_TELEGRAM_CHAT_ID`. Primary destinations are never inherited by the second number. The existing `SECONDARY_WEBHOOK_URL` keeps its original meaning: a mirror destination for the **primary** account, not the second WhatsApp number. With Baileys disabled, the existing primary Evolution webhook workflow still works.
 
 ### Authenticated account API
 
 All endpoints require the same admin Basic or Bearer authentication as the existing `/api` routes. Account IDs are exactly `primary` and `secondary`.
+
+Every data/settings endpoint also exists under `/api/accounts/:id/`: for example `/config`, `/contacts`, `/groups`, `/baileys/groups`, `/webhooks/types`, `/alerts/status`, `/events/recent`, `/stats`, `/messages?phone=...`, `/messages/phones`, `/messages/stats`, and `/media/:mediaId`. Mutations, configuration import/export, and message deletion are scoped to that path's account. Unknown account IDs return 404. Legacy `/api/...` paths continue to refer only to the primary account. Forwarded message payloads include `accountId`; media requires authentication and is never served from the other account's store.
+
 
 | Method | Path | Purpose / JSON body |
 | --- | --- | --- |
@@ -738,7 +757,7 @@ Sending returns `403` when that account's switch is off, `409` when Baileys is d
 
 Run `npm test` for local account isolation, persistence, permission, validation, and HTTP API checks. Tests use fake WhatsApp sockets and never send real messages. Live pairing and delivery must be verified separately with the intended numbers.
 
-For browser regression checks, install Chromium with `npx playwright install chromium`, then run `npm run test:ui`. Alternatively, use an existing browser with `CHROMIUM_PATH=/usr/bin/chromium npm run test:ui`. The suite starts an isolated application with temporary config, mocks the account API, and checks workspace navigation, separate drafts/results, sender selection, QR/pairing isolation, pending-send controls, lost-response replay, stale-status handling, and mobile layout. Screenshots are saved in `test-results/` (or `UI_ARTIFACT_DIR`). CI runs both test suites.
+For browser regression checks, install Chromium with `npx playwright install chromium`, then run `npm run test:ui`. Alternatively, use an existing browser with `CHROMIUM_PATH=/usr/bin/chromium npm run test:ui`. The suite starts an isolated application with temporary config and simulated WhatsApp connectivity. It checks the original terminal theme, identical tools for both numbers, separate contacts and archives, stale-response isolation, settings writes, independent drafts/results, sender selection, QR/pairing isolation, pending-send controls, lost-response replay, stale status, and layouts from 320px to desktop. Screenshots are saved in `test-results/` (or `UI_ARTIFACT_DIR`). CI runs both test suites.
 
 ### Duplicate prevention and pacing
 

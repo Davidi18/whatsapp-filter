@@ -3,13 +3,15 @@
  * Handles: MESSAGES_UPSERT, MESSAGES_UPDATE, MESSAGES_DELETE, MESSAGES_SET, SEND_MESSAGE
  */
 
-const webhookService = require('../services/webhook');
-const statsService = require('../services/stats');
-const alertService = require('../services/alerts');
-const messageStore = require('../services/messageStore');
 const logger = require('../utils/logger');
 const { parseRemoteJid, normalizePhone, normalizeGroupId } = require('../utils/validators');
 
+function createMessageHandler(options = {}) {
+const statsService = options.statsService || require('../services/stats');
+const webhookService = options.webhookService || require('../services/webhook');
+const alertService = options.alertService || require('../services/alerts');
+const messageStore = options.messageStore || require('../services/messageStore');
+const env = options.env || process.env;
 // Config will be injected
 let config = null;
 
@@ -259,11 +261,16 @@ async function handleUpsert(payload, context) {
   // Store the message for later retrieval (all allowed messages - personal and groups)
   const messageContent = extractMessageContent(data);
   try {
-    messageStore.storeMessage(sourceId, messageContent);
+    const added = messageStore.storeMessage(sourceId, messageContent);
+    await messageStore.save();
+    if (added) statsService.increment('MESSAGES_UPSERT', 'stored');
     logger.debug('Message stored', { source: sourceId, sourceType, type: messageContent.type });
   } catch (storeError) {
     logger.error('Failed to store message', { error: storeError.message });
-    // Don't fail the whole operation if storage fails
+    statsService.increment('MESSAGES_UPSERT', 'failed');
+    statsService.logEvent({ event: 'MESSAGES_UPSERT', action: 'failed', source: sourceId, sourceType, senderName,
+      messageBody: messageContent.body, messagePreview: messageContent.body.slice(0, 50), reason: 'storage_failed', error: storeError.message });
+    return { action: 'failed', reason: 'storage_failed' };
   }
 
   // Create preview of message (truncate if too long)
@@ -272,7 +279,7 @@ async function handleUpsert(payload, context) {
     : messageContent.body;
 
   // Check for mentions (if enabled and in group chat)
-  const mentionEnabled = process.env.ENABLE_MENTION_DETECTION === 'true';
+  const mentionEnabled = env.ENABLE_MENTION_DETECTION === 'true';
   if (mentionEnabled && sourceType === 'group' && connectedPhone) {
     const mention = checkMentioned(data, connectedPhone);
     
@@ -308,7 +315,7 @@ async function handleUpsert(payload, context) {
       });
       
       // If configured to forward mentions only to OpenClaw (not n8n), return here
-      if (process.env.MENTION_ONLY_OPENCLAW === 'true') {
+      if (env.MENTION_ONLY_OPENCLAW === 'true') {
         statsService.increment('MESSAGES_UPSERT', 'forwarded');
         return { 
           action: 'mention_forwarded', 
@@ -421,7 +428,7 @@ async function handleUpsert(payload, context) {
 async function handleUpdate(payload, context) {
   statsService.increment('MESSAGES_UPDATE', 'total');
 
-  if (process.env.ENABLE_MESSAGE_UPDATES === 'true') {
+  if (env.ENABLE_MESSAGE_UPDATES === 'true') {
     try {
       await webhookService.forward(payload, { event: 'MESSAGES_UPDATE' });
       statsService.increment('MESSAGES_UPDATE', 'forwarded');
@@ -507,6 +514,7 @@ async function handleSend(payload, context) {
   if (sourceId) {
     try {
       messageStore.storeMessage(sourceId, messageContent);
+      await messageStore.save();
       logger.debug('Outgoing message stored', { source: sourceId, sourceType, type: messageContent.type });
     } catch (storeError) {
       logger.error('Failed to store outgoing message', { error: storeError.message });
@@ -603,7 +611,7 @@ function checkMentioned(messageData, connectedPhone) {
   }
   
   // 2. Check for text keywords (configurable via env)
-  const keywordsEnv = process.env.MENTION_KEYWORDS || 'דוד,david';
+  const keywordsEnv = env.MENTION_KEYWORDS || 'דוד,david';
   const keywords = keywordsEnv.split(',').map(k => k.trim().toLowerCase()).filter(k => k);
   const matchedKeywords = keywords.filter(kw => body.includes(kw));
   
@@ -632,8 +640,8 @@ function checkMentioned(messageData, connectedPhone) {
  * @param {string} senderName - Sender name
  */
 async function forwardMention(payload, mention, sourceId, sourceType, senderName) {
-  const mentionWebhookUrl = process.env.MENTION_WEBHOOK_URL;
-  const mentionApiKey = process.env.MENTION_API_KEY;
+  const mentionWebhookUrl = env.MENTION_WEBHOOK_URL;
+  const mentionApiKey = env.MENTION_API_KEY;
   
   if (!mentionWebhookUrl) {
     logger.debug('Mention detected but MENTION_WEBHOOK_URL not configured', { mention });
@@ -691,7 +699,7 @@ async function forwardMention(payload, mention, sourceId, sourceType, senderName
   }
 }
 
-module.exports = {
+return {
   setConfig,
   setConnectedPhone,
   handleUpsert,
@@ -702,3 +710,8 @@ module.exports = {
   checkMentioned,
   forwardMention
 };
+
+}
+
+module.exports = createMessageHandler();
+module.exports.createMessageHandler = createMessageHandler;

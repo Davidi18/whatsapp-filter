@@ -19,11 +19,11 @@ const qrcode = require('qrcode');
 const path = require('path');
 const fs = require('fs').promises;
 const logger = require('../utils/logger');
-const mediaStore = require('./mediaStore');
 const pino = require('pino');
 
 // Each account owns its socket, credentials, retries, QR and LID mappings.
 function createBaileysService(options = {}) {
+const mediaStore = options.mediaStore || require('./mediaStore');
 const enabled = options.enabled || (() => process.env.BAILEYS_ENABLED === 'true');
 const lidStore = options.lidStore || require('./lidStore');
 const instance = options.instance || 'baileys-direct';

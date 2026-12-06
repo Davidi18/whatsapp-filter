@@ -3,9 +3,10 @@
  * Handles: GROUPS_UPSERT, GROUP_UPDATE, GROUP_PARTICIPANTS_UPDATE
  */
 
-const statsService = require('../services/stats');
 const logger = require('../utils/logger');
 
+function createGroupHandler(options = {}) {
+const statsService = options.statsService || require('../services/stats');
 /**
  * Handle GROUPS_UPSERT - Group created/updated
  */
@@ -84,8 +85,13 @@ async function handleParticipants(payload, context) {
   return { action: 'logged', groupId, participantAction: action };
 }
 
-module.exports = {
+return {
   handleUpsert,
   handleUpdate,
   handleParticipants
 };
+
+}
+
+module.exports = createGroupHandler();
+module.exports.createGroupHandler = createGroupHandler;

@@ -7,6 +7,8 @@ const logger = require('../utils/logger');
 const HISTORY_LIMIT = 20;
 
 // Connection states
+function createConnectionService(options = {}) {
+const env = options.env || process.env;
 const STATES = {
   UNKNOWN: 'unknown',
   CONNECTING: 'connecting',
@@ -29,7 +31,7 @@ const STATE_MAP = {
 let connectionState = {
   status: STATES.UNKNOWN,
   statusSince: new Date().toISOString(),
-  instance: process.env.INSTANCE_NAME || 'main',
+  instance: env.INSTANCE_NAME || 'main',
   phoneNumber: null,
 
   qrCode: {
@@ -172,7 +174,7 @@ function reset() {
   connectionState = {
     status: STATES.UNKNOWN,
     statusSince: new Date().toISOString(),
-    instance: process.env.INSTANCE_NAME || 'main',
+    instance: env.INSTANCE_NAME || 'main',
     phoneNumber: null,
     qrCode: {
       available: false,
@@ -183,7 +185,7 @@ function reset() {
   };
 }
 
-module.exports = {
+return {
   STATES,
   getStatus,
   getState,
@@ -194,3 +196,8 @@ module.exports = {
   getHistory,
   reset
 };
+
+}
+
+module.exports = createConnectionService();
+module.exports.createConnectionService = createConnectionService;

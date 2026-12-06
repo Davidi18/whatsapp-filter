@@ -3,12 +3,13 @@
  * Bridges Baileys events to the existing event router
  */
 
-const eventRouter = require('./index');
-const baileysService = require('../services/baileys');
-const connectionService = require('../services/connection');
-const alertService = require('../services/alerts');
 const logger = require('../utils/logger');
 
+function createBaileysEvents(options = {}) {
+const eventRouter = options.eventRouter || require('./index');
+const baileysService = options.baileysService || require('../services/baileys');
+const connectionService = options.connectionService || require('../services/connection');
+const alertService = options.alertService || require('../services/alerts');
 /**
  * Initialize Baileys event handlers
  */
@@ -190,8 +191,13 @@ async function stop() {
   }
 }
 
-module.exports = {
+return {
   initialize,
   start,
   stop
 };
+
+}
+
+module.exports = createBaileysEvents();
+module.exports.createBaileysEvents = createBaileysEvents;

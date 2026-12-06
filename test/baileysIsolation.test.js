@@ -28,12 +28,13 @@ async function mockedClient(t, versionGate) {
       useMultiFileAuthState: async authPath => { authPaths.push(authPath); return { state: { creds: {}, keys: {} }, saveCreds: async () => {} }; },
       fetchLatestWaWebVersion: async () => { if (versionGate) await versionGate; return { isLatest: true, version: [2, 3000, 1] }; },
       makeCacheableSignalKeyStore: keys => keys,
-      DisconnectReason: {}, isJidBroadcast: () => false
+      DisconnectReason: {}, isJidBroadcast: () => false, isJidGroup: jid => jid.endsWith('@g.us'),
+      downloadMediaMessage: async message => Buffer.from(message.message.imageMessage.caption)
     };
     return originalRequire(name);
   };
   loaded._compile(await fs.readFile(filename, 'utf8'), filename);
-  const create = id => loaded.exports.createBaileysService({ enabled: () => true,
+  const create = (id, options = {}) => loaded.exports.createBaileysService({ ...options, enabled: () => true,
     authDir: path.join(directory, id), lidStore: { load: async () => {} } });
   return { create, sockets, authPaths, directory };
 }
@@ -99,4 +100,39 @@ test('disconnect during async setup cannot create a late socket', async t => {
   assert.equal(await pending, false);
   assert.equal(sockets.length, 0);
   assert.equal(client.getStatus().manualDisconnect, true);
+});
+
+
+test('real Baileys event bridges save both accounts and download media into their own stores', async t => {
+  const { create, sockets, directory } = await mockedClient(t);
+  const { createMediaStore } = require('../services/mediaStore');
+  const { createWorkspace } = require('../services/workspace');
+  const workspaces = ['primary', 'secondary'].map(accountId => {
+    const data = path.join(directory, 'data', accountId);
+    const mediaStore = createMediaStore({ directory: path.join(data, 'media'), indexFile: path.join(data, 'media_index.json') });
+    return createWorkspace({ accountId, directory: data, env: {}, useLegacyServices: false,
+      mediaStore, baileysService: create(accountId, { mediaStore }) });
+  });
+  t.after(async () => { for (const workspace of workspaces) {
+    workspace.statsService.stopAutoSave(); workspace.messageStore.stopAutoSave(); await workspace.baileysService.disconnect();
+  } });
+  for (const workspace of workspaces) {
+    await workspace.load(); workspace.start();
+    workspace.config.allowedNumbers.push({ phone: '15559876543', name: 'Same sender', type: 'PERSONAL' });
+    await workspace.baileysService.connect();
+  }
+  for (let i = 0; i < sockets.length; i++) {
+    await emit(sockets[i], 'messages.upsert', { type: i ? 'append' : 'notify', messages: [{
+      key: { id: 'same-message-id', remoteJid: '15559876543@s.whatsapp.net', fromMe: false },
+      message: { imageMessage: { caption: workspaces[i].accountId + ' image', mimetype: 'image/png' } },
+      messageTimestamp: Math.floor(Date.now() / 1000)
+    }] });
+  }
+  for (let i = 0; i < workspaces.length; i++) {
+    const workspace = workspaces[i], other = workspaces[1 - i];
+    const saved = workspace.messageStore.getMessages('15559876543').messages[0];
+    assert.equal(saved.body, workspace.accountId + ' image'); assert(saved.mediaId);
+    assert.equal(other.mediaStore.getMedia(saved.mediaId), null);
+    assert.equal(await fs.readFile(workspace.mediaStore.getMedia(saved.mediaId).filePath, 'utf8'), workspace.accountId + ' image');
+  }
 });

@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self';">
-    <title>WhatsApp workspace</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self';">
+    <title>Filter Control</title>
 
     <!-- Retro Terminal Favicon -->
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2300ff9f'><rect x='2' y='3' width='20' height='14' rx='2' stroke='%2300ff9f' stroke-width='2' fill='%230d1b2a'/><path d='M6 7h2v2H6zM6 10h8v1H6z' fill='%2300ff9f'/><circle cx='18' cy='8' r='1' fill='%2300ff9f'/></svg>" type="image/svg+xml">
@@ -1377,9 +1377,9 @@
     <!-- Main Terminal (hidden until logged in) -->
     <div class="terminal hidden" id="mainTerminal">
         <div class="header">
-            <span class="app-brand"><span class="brand-mark" aria-hidden="true">W</span> WhatsApp workspace</span>
+            <span>&gt; FILTER CONTROL SYSTEM</span>
             <div class="header-right">
-                <span class="version-badge" id="versionBadge">v2.2</span>
+                <span class="version-badge" id="versionBadge">v2.3.0</span>
                 <button class="logout-btn" onclick="handleLogout()">LOGOUT</button>
             </div>
         </div>
@@ -1387,125 +1387,43 @@
         <div class="content">
             <div id="whatsappAccountsSection" class="account-workspace">
                 <div class="workspace-intro">
-                    <div><p class="workspace-eyebrow">YOUR WHATSAPP NUMBERS</p><h1>Choose where you work</h1></div>
-                    <p>A clear workspace for each number.</p>
+                    <h1>SELECT NUMBER</h1><p>Separate messages, contacts and settings.</p>
                 </div>
                 <div class="account-tabs" role="tablist" aria-label="WhatsApp numbers">
-                    <button id="accountTab-primary" class="account-tab" type="button" role="tab" aria-selected="true" aria-controls="workspace-primary" data-account-tab="primary">
-                        <span class="account-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v11m-4-4 4 4 4-4M5 13l-2 4v4h18v-4l-2-4M3 17h5l2 2h4l2-2h5"/></svg></span>
-                        <span class="account-tab-copy"><span class="account-tab-role">Primary number</span><strong>Inbox &amp; filtering</strong><span id="tabPhone-primary" class="account-tab-phone">Loading number…</span></span>
+                    <button id="accountTab-primary" class="account-tab" type="button" role="tab" aria-selected="true" aria-controls="numberWorkspace" data-account-tab="primary">
+                        <span class="account-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg></span>
+                        <span class="account-tab-copy"><span class="account-tab-role">ACCOUNT 01 <span class="active-account-label">/ ACTIVE</span></span><strong>PRIMARY NUMBER</strong><span id="tabPhone-primary" class="account-tab-phone">Loading number…</span></span>
                         <span class="account-tab-meta"><span id="tabStatus-primary" class="connection-pill">Checking</span><span id="tabDraft-primary" class="draft-indicator" hidden>Draft</span></span>
                     </button>
-                    <button id="accountTab-secondary" class="account-tab" type="button" role="tab" aria-selected="false" aria-controls="workspace-secondary" tabindex="-1" data-account-tab="secondary">
-                        <span class="account-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m21 3-7 18-4-7-7-4 18-7ZM10 14 21 3"/></svg></span>
-                        <span class="account-tab-copy"><span class="account-tab-role">Second number</span><strong>Outgoing messages</strong><span id="tabPhone-secondary" class="account-tab-phone">Loading number…</span></span>
+                    <button id="accountTab-secondary" class="account-tab" type="button" role="tab" aria-selected="false" aria-controls="numberWorkspace" tabindex="-1" data-account-tab="secondary">
+                        <span class="account-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg></span>
+                        <span class="account-tab-copy"><span class="account-tab-role">ACCOUNT 02 <span class="active-account-label">/ ACTIVE</span></span><strong>SECOND NUMBER</strong><span id="tabPhone-secondary" class="account-tab-phone">Loading number…</span></span>
                         <span class="account-tab-meta"><span id="tabStatus-secondary" class="connection-pill">Checking</span><span id="tabDraft-secondary" class="draft-indicator" hidden>Draft</span></span>
                     </button>
                 </div>
                 <div id="accountsLoadError" class="account-notice" role="status" hidden>
                     <span id="accountsLoadErrorText"></span><button type="button" id="refreshAccountsButton">Try again</button>
                 </div>
-                <section id="workspace-primary" class="number-workspace" role="tabpanel" aria-labelledby="accountTab-primary" data-workspace="primary">
-                    <div class="workspace-heading"><div><p class="workspace-eyebrow">PRIMARY NUMBER</p><h2>Inbox &amp; filtering</h2><p>Manage incoming messages, allowed contacts and forwarding.</p></div><span class="workspace-scope">Incoming activity only</span></div>
-                    <div id="accountPanel-primary"></div>
-                    <div class="primary-nav" role="tablist" aria-label="Primary number tools">
-                        <button type="button" role="tab" id="primaryTab-activity" aria-controls="primaryView-activity" aria-selected="true" data-primary-view="activity">Activity</button>
-                        <button type="button" role="tab" id="primaryTab-contacts" aria-controls="primaryView-contacts" aria-selected="false" tabindex="-1" data-primary-view="contacts">Contacts &amp; groups</button>
-                        <button type="button" role="tab" id="primaryTab-routing" aria-controls="primaryView-routing" aria-selected="false" tabindex="-1" data-primary-view="routing">Routing &amp; alerts</button>
+                <section id="numberWorkspace" class="number-workspace" role="tabpanel" aria-labelledby="accountTab-primary">
+                    <div class="workspace-heading"><h2><span id="activeWorkspaceLabel">PRIMARY NUMBER</span> <span id="activeWorkspacePhone"></span></h2><button class="workspace-connection-link" type="button" onclick="selectWorkspaceView('routing')"><span id="activeWorkspaceStatus" class="connection-pill">Checking</span><span>Manage connection</span></button></div>
+                    <div class="workspace-nav" role="tablist" aria-label="Tools for selected number">
+                        <button type="button" role="tab" id="workspaceTab-archive" aria-controls="workspaceView-archive" aria-selected="true" data-workspace-view="archive">Messages <span id="savedCountBadge">0</span></button>
+                        <button type="button" role="tab" id="workspaceTab-contacts" aria-controls="workspaceView-contacts" aria-selected="false" tabindex="-1" data-workspace-view="contacts">Contacts &amp; groups</button>
+                        <button type="button" role="tab" id="workspaceTab-send" aria-controls="workspaceView-send" aria-selected="false" tabindex="-1" data-workspace-view="send">Send message</button>
+                        <button type="button" role="tab" id="workspaceTab-routing" aria-controls="workspaceView-routing" aria-selected="false" tabindex="-1" data-workspace-view="routing">Settings</button>
                     </div>
-                    <div id="primaryView-activity" role="tabpanel" aria-labelledby="primaryTab-activity">
-            <!-- Connection Banner -->
-            <div class="connection-banner status-unknown" id="connectionBanner">
-                <span class="status-dot"></span>
-                <span class="status-text" id="connStatus">CHECKING...</span>
-                <span class="status-phone" id="connPhone"></span>
-                <span class="status-since" id="connSince"></span>
-            </div>
-
-            <!-- Webhook Warning Banner (hidden by default) -->
-            <div class="connection-banner status-connecting hidden" id="webhookWarning" style="margin-bottom: 15px;">
-                <span style="font-size: 18px;">&#9888;</span>
-                <span class="status-text" style="color: #ffa500;">NO WEBHOOK CONFIGURED</span>
-                <span class="status-phone" style="color: rgba(255,165,0,0.8);">Messages will not be forwarded to n8n</span>
-            </div>
-
-            <div class="status-bar">
-                <div class="status-item">
-                    STATUS: <span class="blink" id="systemStatus">LOADING</span>
-                </div>
-                <div class="status-item">
-                    UPTIME: <span id="uptime">--:--:--</span>
-                </div>
-                <div class="status-item">
-                    WEBHOOK: <span id="webhookStatus">CHECKING</span>
-                </div>
-            </div>
-
-            <div class="stats">
-                <div class="stat-box">
-                    <div class="stat-number" id="messagesForwarded">-</div>
-                    <div class="stat-label">FORWARDED</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-number" id="messagesFiltered">-</div>
-                    <div class="stat-label">FILTERED</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-number" id="totalContacts">-</div>
-                    <div class="stat-label">CONTACTS</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-number" id="totalGroups">-</div>
-                    <div class="stat-label">GROUPS</div>
-                </div>
-            </div>
-
-            <!-- Recent Events -->
-            <div class="section">
-                <div class="section-header section-toggle" onclick="toggleSection(this)">
-                    <span><span class="toggle-icon">▼</span> RECENT EVENTS</span>
-                    <span style="display: flex; align-items: center; gap: 10px;">
-                        <span id="eventsUpdatedAt" style="font-size: 9px; opacity: 0.6; font-family: monospace; text-transform: none;"></span>
-                        <button class="btn btn-small" onclick="event.stopPropagation(); refreshEvents()">REFRESH</button>
-                    </span>
-                </div>
-                <div class="section-content">
-                    <input type="text" class="input-field" id="eventSearchInput" placeholder="Search events by sender or message..." oninput="searchEvents(this.value)" style="margin-bottom: 12px; width: 100%;">
-                    <div class="filter-tabs">
-                        <button class="filter-tab active" data-filter="all" onclick="filterEvents('all')">ALL</button>
-                        <button class="filter-tab" data-filter="forwarded" onclick="filterEvents('forwarded')">FORWARDED</button>
-                        <button class="filter-tab" data-filter="filtered" onclick="filterEvents('filtered')">FILTERED</button>
-                        <span style="opacity: 0.3; margin: 0 5px;">|</span>
-                        <button class="filter-tab" data-filter="group" onclick="filterEvents('group')" style="border-color: #a855f7; color: #a855f7;">GROUPS</button>
-                        <button class="filter-tab" data-filter="contact" onclick="filterEvents('contact')" style="border-color: #00d9ff; color: #00d9ff;">PRIVATE</button>
+                    <div id="connectionControls" hidden>
+                        <div class="section-label">WHATSAPP CONNECTION &amp; SENDING</div>
+                        <div id="accountPanel-primary"></div>
+                        <div id="accountPanel-secondary" hidden></div>
                     </div>
-                    <div class="events-log" id="eventsList">
-                        <div class="empty-state">
-                            <div>NO EVENTS YET</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Event Statistics -->
-            <div class="section collapsed">
-                <div class="section-header section-toggle" onclick="toggleSection(this)">
-                    <span><span class="toggle-icon">▼</span> EVENT STATISTICS</span>
-                </div>
-                <div class="section-content">
-                    <div class="event-stats-grid" id="eventStatsGrid">
-                        <!-- Populated by JS -->
-                    </div>
-                </div>
-            </div>
-
-
-                    </div>
-                    <div id="primaryView-contacts" role="tabpanel" aria-labelledby="primaryTab-contacts" hidden>
+                    <div id="workspaceDataNotice" class="account-notice" role="status" hidden><span id="workspaceDataNoticeText"></span><button type="button" onclick="activateAccountWorkspace()">Retry</button></div>
+                    <fieldset id="workspaceData" disabled>
+                    <div id="workspaceView-contacts" role="tabpanel" aria-labelledby="workspaceTab-contacts" hidden>
             <div class="section">
                 <div class="section-header">+ ADD NEW CONTACT</div>
                 <div class="section-content">
-                    <div class="add-form">
+                    <div class="add-form form-contact">
                         <div class="input-group">
                             <div class="input-label">PHONE NUMBER</div>
                             <input
@@ -1612,7 +1530,8 @@
 
 
                     </div>
-                    <div id="primaryView-routing" role="tabpanel" aria-labelledby="primaryTab-routing" hidden>
+                    <div id="workspaceView-routing" role="tabpanel" aria-labelledby="workspaceTab-routing" hidden>
+                        <div class="section-label">FORWARDING &amp; ALERTS</div>
             <!-- Webhook Configuration -->
             <div class="section collapsed" id="webhookSection">
                 <div class="section-header section-toggle" onclick="toggleSection(this)">
@@ -1673,9 +1592,9 @@
                     <div style="background: rgba(0,255,159,0.05); border: 1px solid rgba(0,255,159,0.2); border-radius: 4px; padding: 10px; margin-bottom: 15px; font-size: 11px; opacity: 0.8; line-height: 1.6;">
                         Get notified when WhatsApp disconnects, reconnection fails, or webhook delivery breaks.
                         Server channels are configured via environment variables:
-                        <span style="font-family: monospace;">TELEGRAM_BOT_TOKEN</span> + <span style="font-family: monospace;">TELEGRAM_CHAT_ID</span>,
-                        <span style="font-family: monospace;">SLACK_WEBHOOK_URL</span>,
-                        <span style="font-family: monospace;">ALERTS_WEBHOOK_URL</span>.
+                        <span data-env-setting="TELEGRAM_BOT_TOKEN" style="font-family: monospace;">TELEGRAM_BOT_TOKEN</span> + <span data-env-setting="TELEGRAM_CHAT_ID" style="font-family: monospace;">TELEGRAM_CHAT_ID</span>,
+                        <span data-env-setting="SLACK_WEBHOOK_URL" style="font-family: monospace;">SLACK_WEBHOOK_URL</span>,
+                        <span data-env-setting="ALERTS_WEBHOOK_URL" style="font-family: monospace;">ALERTS_WEBHOOK_URL</span>.
                     </div>
                     <div class="event-stats-grid" id="alertChannelsList">
                         <!-- Populated by JS -->
@@ -1683,7 +1602,7 @@
                     <!-- Read-only view when the webhook is managed via environment variables -->
                     <div id="alertsWebhookEnvView" class="hidden" style="margin-top: 15px;">
                         <div style="background: rgba(0,255,159,0.05); border: 1px solid rgba(0,255,159,0.2); border-radius: 4px; padding: 12px; font-size: 11px; line-height: 1.8;">
-                            <div style="opacity: 0.7;">ALERTS WEBHOOK — managed via environment variables (<span style="font-family: monospace;">ALERTS_WEBHOOK_URL / _TOKEN / _FORMAT</span>)</div>
+                            <div style="opacity: 0.7;">ALERTS WEBHOOK — managed via environment variables (<span data-env-setting="ALERTS_WEBHOOK_URL" style="font-family: monospace;">ALERTS_WEBHOOK_URL</span> / _TOKEN / _FORMAT)</div>
                             <div style="font-family: monospace; word-break: break-all;" id="alertsWebhookEnvUrl"></div>
                             <div style="opacity: 0.8;">FORMAT: <span id="alertsWebhookEnvFormat"></span> &nbsp;·&nbsp; TOKEN: <span id="alertsWebhookEnvToken"></span></div>
                         </div>
@@ -1758,19 +1677,109 @@
                 </div>
             </div>
                     </div>
-                    <details class="primary-compose" id="primaryCompose">
-                        <summary>Send a message from the primary number <span>Optional</span></summary>
-                        <div id="composeHost-primary"></div>
-                    </details>
-                </section>
-                <section id="workspace-secondary" class="number-workspace" role="tabpanel" aria-labelledby="accountTab-secondary" data-workspace="secondary" hidden>
-                    <div class="workspace-heading"><div><p class="workspace-eyebrow">SECOND NUMBER</p><h2>Outgoing messages</h2><p>A dedicated space for sending one message at a time.</p></div><span class="workspace-scope">Separate WhatsApp connection</span></div>
-                    <div class="outgoing-layout">
-                        <div id="composeHost-secondary"></div>
-                        <aside><div id="accountPanel-secondary"></div><div class="workspace-note"><strong>Your inbox stays separate</strong><p>Contacts, groups and incoming activity belong to the primary number.</p><button type="button" id="goToPrimary">Go to inbox <span aria-hidden="true">→</span></button></div></aside>
-                    </div>
-                </section>
+                    <div id="workspaceView-archive" role="tabpanel" aria-labelledby="workspaceTab-archive" hidden>
+                        <div class="section"><div class="section-header"><span>SAVED MESSAGES</span><button class="btn btn-small" type="button" onclick="loadSavedMessages()">REFRESH</button></div>
+                            <div class="section-content">
+                                <p class="archive-help">Received messages are saved here for the contacts and groups you allow. A webhook is optional.</p>
+                                <label for="savedChatSelect" class="input-label">SAVED CONVERSATION</label>
+                                <select id="savedChatSelect" class="input-field"><option value="">No saved conversations yet</option></select>
+                                <div id="savedMessagesStatus" class="field-hint" role="status"></div>
+                                <div id="savedMessagesList" class="saved-messages"></div>
+                                <button id="savedAddContacts" type="button" class="btn btn-small" onclick="selectWorkspaceView('contacts')" hidden>CHOOSE CONTACTS &amp; GROUPS TO SAVE</button>
+                                <button id="savedMessagesMore" type="button" class="btn btn-small" hidden>LOAD OLDER MESSAGES</button>
+                                <p id="savedRetention" class="field-hint"></p>
+                            </div>
+                        </div>
+                    <details id="activityDetails" class="activity-details"><summary>ACTIVITY &amp; DELIVERY LOG <span>Recent events, forwarding and statistics</span></summary><div id="activityLog">
+            <!-- Connection Banner -->
+            <div class="connection-banner status-unknown" id="connectionBanner">
+                <span class="status-dot"></span>
+                <span class="status-text" id="connStatus">CHECKING...</span>
+                <span class="status-phone" id="connPhone"></span>
+                <span class="status-since" id="connSince"></span>
             </div>
+
+            <!-- Webhook Warning Banner (hidden by default) -->
+            <div class="connection-banner status-connecting hidden" id="webhookWarning" style="margin-bottom: 15px;">
+                <span style="font-size: 18px;">&#9888;</span>
+                <span class="status-text" style="color: #ffa500;">NO WEBHOOK CONFIGURED</span>
+                <span class="status-phone" style="color: rgba(255,165,0,0.8);">Messages will not be forwarded to n8n</span>
+            </div>
+
+            <div class="status-bar">
+                <div class="status-item">
+                    STATUS: <span class="blink" id="systemStatus">LOADING</span>
+                </div>
+                <div class="status-item">
+                    UPTIME: <span id="uptime">--:--:--</span>
+                </div>
+                <div class="status-item">
+                    WEBHOOK: <span id="webhookStatus">CHECKING</span>
+                </div>
+            </div>
+
+            <div class="stats">
+                <div class="stat-box">
+                    <div class="stat-number" id="messagesForwarded">-</div>
+                    <div class="stat-label">FORWARDED</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-number" id="messagesFiltered">-</div>
+                    <div class="stat-label">FILTERED</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-number" id="totalContacts">-</div>
+                    <div class="stat-label">CONTACTS</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-number" id="totalGroups">-</div>
+                    <div class="stat-label">GROUPS</div>
+                </div>
+            </div>
+
+            <!-- Recent Events -->
+            <div class="section">
+                <div class="section-header section-toggle" onclick="toggleSection(this)">
+                    <span><span class="toggle-icon">▼</span> RECENT EVENTS</span>
+                    <span style="display: flex; align-items: center; gap: 10px;">
+                        <span id="eventsUpdatedAt" style="font-size: 9px; opacity: 0.6; font-family: monospace; text-transform: none;"></span>
+                        <button class="btn btn-small" onclick="event.stopPropagation(); refreshEvents()">REFRESH</button>
+                    </span>
+                </div>
+                <div class="section-content">
+                    <input type="text" class="input-field" id="eventSearchInput" placeholder="Search events by sender or message..." oninput="searchEvents(this.value)" style="margin-bottom: 12px; width: 100%;">
+                    <div class="filter-tabs">
+                        <button class="filter-tab active" data-filter="all" onclick="filterEvents('all')">ALL</button>
+                        <button class="filter-tab" data-filter="forwarded" onclick="filterEvents('forwarded')">FORWARDED</button>
+                        <button class="filter-tab" data-filter="filtered" onclick="filterEvents('filtered')">FILTERED</button>
+                        <span style="opacity: 0.3; margin: 0 5px;">|</span>
+                        <button class="filter-tab" data-filter="group" onclick="filterEvents('group')" style="border-color: #a855f7; color: #a855f7;">GROUPS</button>
+                        <button class="filter-tab" data-filter="contact" onclick="filterEvents('contact')" style="border-color: #00d9ff; color: #00d9ff;">PRIVATE</button>
+                    </div>
+                    <div class="events-log" id="eventsList">
+                        <div class="empty-state">
+                            <div>NO EVENTS YET</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Event Statistics -->
+            <div class="section collapsed">
+                <div class="section-header section-toggle" onclick="toggleSection(this)">
+                    <span><span class="toggle-icon">▼</span> EVENT STATISTICS</span>
+                </div>
+                <div class="section-content">
+                    <div class="event-stats-grid" id="eventStatsGrid">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </div>
+
+
+                    </div></details>
+                    </div>
+                    <div id="workspaceView-send" role="tabpanel" aria-labelledby="workspaceTab-send" hidden>
             <form id="accountSendForm" class="account-send-form">
                 <div class="composer-heading"><span class="workspace-eyebrow">NEW MESSAGE</span><h3>Who would you like to message?</h3></div>
                 <input type="hidden" id="sendAccount" value="primary">
@@ -1784,11 +1793,16 @@
                 <div class="composer-footer"><span>Only the number shown above will send this message.</span><button id="sendAccountButton" class="btn" type="submit" disabled>Send message</button></div>
                 <p id="sendAccountResult" class="send-result" role="status" aria-live="polite" hidden></p>
             </form>
+                    </div>
+                    </fieldset>
+                </section>
+            </div>
         </div>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+    <script src="/workspace.js"></script>
     <script src="/accounts.js"></script>
     <script>
         // ============ AUTHENTICATION ============
@@ -1809,24 +1823,29 @@
         // Authenticated fetch wrapper
         async function authFetch(url, options = {}) {
             const token = getAuthToken();
-            if (!token) {
-                throw new Error('Not authenticated');
-            }
-
-            const headers = {
-                ...options.headers,
-                'Authorization': `Bearer ${token}`
-            };
-
-            const response = await fetch(url, { ...options, headers });
-
-            if (response.status === 401) {
-                clearAuthToken();
-                showLoginScreen();
-                throw new Error('Session expired');
-            }
-
-            return response;
+            if (!token) throw new Error('Not authenticated');
+            const scoped = url.startsWith('/api/') && !url.startsWith('/api/baileys/accounts') && !url.startsWith('/api/accounts/');
+            const version = workspaceVersion;
+            const mutation = scoped && options.method && options.method !== 'GET';
+            if (scoped) url = workspaceApiUrl(url);
+            if (mutation) setWorkspaceMutation(1);
+            try {
+                const response = await fetch(url, { ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` } });
+                if (response.status === 401) { clearAuthToken(); showLoginScreen(); throw new Error('Session expired'); }
+                // Read the complete response before releasing mutation controls.
+                const bytes = await response.arrayBuffer();
+                const check = () => { if (scoped && version !== workspaceVersion) throw Object.assign(new Error('Workspace changed'), { workspaceChanged: true }); };
+                check();
+                const buffered = new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers });
+                for (const method of ['json', 'text', 'blob']) {
+                    const read = buffered[method].bind(buffered);
+                    buffered[method] = async () => { const data = await read(); check(); return data; };
+                }
+                return buffered;
+            } catch (error) {
+                if (scoped && version !== workspaceVersion) error.workspaceChanged = true;
+                throw error;
+            } finally { if (mutation) setWorkspaceMutation(-1); }
         }
 
         async function handleLogin() {
@@ -1876,6 +1895,7 @@
                     }
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 errorEl.textContent = 'CONNECTION ERROR';
             } finally {
                 btnEl.disabled = false;
@@ -1895,6 +1915,7 @@
 
         function showLoginScreen() {
             resetWhatsAppWorkspace();
+            resetAccountData();
             document.getElementById('loginScreen').classList.remove('hidden');
             document.getElementById('mainTerminal').classList.add('hidden');
             document.getElementById('loginUsername').value = '';
@@ -2007,6 +2028,7 @@
             const searchInput = document.getElementById('waGroupSearchInput');
 
             modal.classList.add('active');
+            hydrateWorkspaceMedia(modal);
             if (searchInput) searchInput.value = '';
             body.innerHTML = '<div class="empty-state"><div class="blink">LOADING GROUPS...</div></div>';
 
@@ -2021,6 +2043,7 @@
                 waGroups = data.groups || [];
                 renderWaGroups();
             } catch (error) {
+                if (error.workspaceChanged) return;
                 body.innerHTML = `<div class="empty-state"><div>${escapeHtml(error.message)}</div><div style="font-size: 10px; opacity: 0.6; margin-top: 8px;">Requires an active Baileys connection</div></div>`;
             }
         }
@@ -2099,6 +2122,7 @@
                     throw new Error(data.error || 'Failed to add group');
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 showToast('FAILED TO ADD GROUP', 'error');
                 if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'ADD'; }
             }
@@ -2113,6 +2137,7 @@
                     renderAlertsStatus(await response.json());
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 console.error('Failed to load alerts status:', error);
             }
         }
@@ -2213,6 +2238,7 @@
                     showToast(data.error || 'SAVE FAILED', 'error');
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 showToast('CONNECTION ERROR', 'error');
             }
         }
@@ -2231,6 +2257,7 @@
                     showToast(data.error || 'TEST FAILED', 'error');
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 showToast('TEST FAILED', 'error');
             }
         }
@@ -2314,11 +2341,13 @@
                 URL.revokeObjectURL(url);
                 showToast('CONFIG EXPORTED');
             } catch (error) {
+                if (error.workspaceChanged) return;
                 showToast('EXPORT FAILED', 'error');
             }
         }
 
         async function importConfigFile(input) {
+            const version = workspaceVersion;
             const file = input.files?.[0];
             input.value = ''; // allow re-selecting the same file
             if (!file) return;
@@ -2327,12 +2356,15 @@
             try {
                 backup = JSON.parse(await file.text());
             } catch (e) {
+                if (version !== workspaceVersion) return;
                 showToast('INVALID JSON FILE', 'error');
                 return;
             }
 
+            if (version !== workspaceVersion) return;
             const replace = document.getElementById('importReplaceMode')?.checked;
-            if (replace && !confirm('Replace ALL existing contacts, groups and type webhooks with the backup contents?')) {
+            const identity = document.getElementById('activeWorkspaceLabel').textContent + ' (' + document.getElementById('activeWorkspacePhone').textContent + ')';
+            if (replace && !confirm(`Replace contacts, groups and routing for ${identity} with this backup?`)) {
                 return;
             }
 
@@ -2354,6 +2386,7 @@
                     showToast(data.error || 'IMPORT FAILED', 'error');
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 showToast('IMPORT FAILED', 'error');
             }
         }
@@ -2391,6 +2424,7 @@
                     showToast(data.error || 'SAVE FAILED', 'error');
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 showToast('CONNECTION ERROR', 'error');
             }
         }
@@ -2417,6 +2451,7 @@
                     showToast(`TEST FAILED: ${data.error || 'Unknown error'}`, 'error');
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 showToast('TEST FAILED', 'error');
             }
         }
@@ -2441,6 +2476,7 @@
                     renderTypeWebhooks();
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 console.error('Failed to load type webhooks:', error);
             }
         }
@@ -2531,6 +2567,7 @@
                     showToast(data.error || 'SAVE FAILED', 'error');
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 showToast('CONNECTION ERROR', 'error');
             }
         }
@@ -2561,6 +2598,7 @@
                     showToast(`${type} TEST FAILED: ${data.error || 'Unknown'}`, 'error');
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 showToast('TEST FAILED', 'error');
             }
         }
@@ -2647,10 +2685,12 @@
                         webhookEl.title = 'Webhook URL is configured';
                         webhookWarning.classList.add('hidden');
                     }
+                    return true;
                 } else {
                     throw new Error(`HTTP ${response.status}`);
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 console.error('Failed to load config:', error);
                 showToast('CONNECTION ERROR', 'error');
                 document.getElementById('systemStatus').textContent = 'OFFLINE';
@@ -2661,7 +2701,7 @@
         // Load system info and stats
         async function loadSystemInfo() {
             try {
-                const response = await fetch('/health');
+                const response = await authFetch('/api/health');
                 if (response.ok) {
                     const data = await response.json();
 
@@ -2687,6 +2727,7 @@
                     updateConnectionBanner(data.connection, data.mode);
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 document.getElementById('uptime').textContent = '--:--:--';
             }
         }
@@ -2768,6 +2809,7 @@
                     console.error('Failed to load events: HTTP', response.status);
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 if (updatedEl) {
                     updatedEl.textContent = 'UPDATE FAILED';
                     updatedEl.style.color = '#ff4757';
@@ -2860,11 +2902,11 @@
                         <div class="event-card-body">
                             ${msgTypeIcon ? `<span class="event-msg-type-icon">${msgTypeIcon}</span>` : ''}
                             <span class="event-sender-name" title="${e.source || ''}">${escapeHtml(senderDisplay)}</span>
-                            ${e.mediaId && (e.messageType === 'image' || e.messageType === 'sticker') ? `<img src="/api/media/${e.mediaId}" class="event-media-thumb" alt="media" loading="lazy" onerror="this.dataset.mediaFailed='1'; this.style.display='none'; ${`if(this.nextElementSibling?.classList.contains('event-thumb-fallback')) this.nextElementSibling.style.display='block'`}" />` : ''}
+                            ${e.mediaId && (e.messageType === 'image' || e.messageType === 'sticker') ? `<img data-media-id="${escapeHtml(e.mediaId)}" class="event-media-thumb" alt="media" loading="lazy" onerror="this.dataset.mediaFailed='1'; this.style.display='none'; ${`if(this.nextElementSibling?.classList.contains('event-thumb-fallback')) this.nextElementSibling.style.display='block'`}" />` : ''}
                             ${!e.mediaId && e.thumbBase64 && (e.messageType === 'image' || e.messageType === 'sticker' || e.messageType === 'video') ? `<img src="${e.thumbBase64}" class="event-media-thumb" alt="thumbnail" loading="lazy" style="opacity:0.8" />` : ''}
                             ${e.mediaId && (e.messageType === 'image' || e.messageType === 'sticker') && e.thumbBase64 ? `<img src="${e.thumbBase64}" class="event-media-thumb event-thumb-fallback" alt="thumbnail" loading="lazy" style="display:none; opacity:0.8" />` : ''}
-                            ${e.mediaId && e.messageType === 'video' ? `<video src="/api/media/${e.mediaId}" class="event-media-thumb" style="object-fit:cover;" muted preload="metadata" onerror="this.style.display='none'"></video>` : ''}
-                            ${e.mediaId && e.messageType === 'audio' ? `<audio src="/api/media/${e.mediaId}" controls style="height:32px; max-width:200px;" preload="none" onclick="event.stopPropagation()" onerror="this.parentElement.querySelector('.event-msg-preview-fallback')?.style.removeProperty('display')"></audio>` : ''}
+                            ${e.mediaId && e.messageType === 'video' ? `<video data-media-id="${escapeHtml(e.mediaId)}" class="event-media-thumb" style="object-fit:cover;" muted preload="metadata" onerror="this.style.display='none'"></video>` : ''}
+                            ${e.mediaId && e.messageType === 'audio' ? `<audio data-media-id="${escapeHtml(e.mediaId)}" controls style="height:32px; max-width:200px;" preload="none" onclick="event.stopPropagation()" onerror="this.parentElement.querySelector('.event-msg-preview-fallback')?.style.removeProperty('display')"></audio>` : ''}
                             ${e.mediaId && e.messageType === 'audio' ? `<span class="event-msg-preview event-msg-preview-fallback" style="display:none">[Audio]</span>` : ''}
                             ${messagePreview && !(e.mediaId && e.messageType === 'audio') ? `<span class="event-msg-preview">${escapeHtml(messagePreview)}</span>` : ''}
                             ${!e.mediaId && e.messageType === 'audio' ? `<span class="event-msg-preview">${escapeHtml(messagePreview)}</span>` : ''}
@@ -2872,6 +2914,7 @@
                     </div>
                 `;
             }).join('');
+            hydrateWorkspaceMedia(document.getElementById('eventsList'));
         }
 
         // Get icon for message type
@@ -2951,7 +2994,7 @@
                 ` : ''}
                 ${event.mediaId && ['image', 'sticker', 'video', 'audio'].includes(event.messageType) ? `
                 <div class="event-modal-media">
-                  ${event.messageType === 'video' ? `<video src="/api/media/${event.mediaId}" controls style="max-width:100%; max-height:300px; border-radius:8px;" onerror="this.outerHTML='<div style=\\'color:rgba(255,255,255,0.4);font-style:italic\\'>Media unavailable</div>'"></video>` : event.messageType === 'audio' ? `<audio src="/api/media/${event.mediaId}" controls style="width:100%;" onerror="this.outerHTML='<div style=\\'color:rgba(255,255,255,0.4);font-style:italic\\'>Audio unavailable</div>'"></audio>` : `<img src="/api/media/${event.mediaId}" style="max-width:100%; max-height:400px; border-radius:8px; cursor:pointer;" onclick="window.open('/api/media/${event.mediaId}', '_blank')" onerror="if(this.nextElementSibling){this.nextElementSibling.style.display='block'}; this.style.display='none'" />${event.thumbBase64 ? `<img src="${event.thumbBase64}" style="max-width:100%; max-height:400px; border-radius:8px; display:none; opacity:0.8" />` : ''}`}
+                  ${event.messageType === 'video' ? `<video data-media-id="${escapeHtml(event.mediaId)}" controls style="max-width:100%; max-height:300px; border-radius:8px;" onerror="this.outerHTML='<div style=\\'color:rgba(255,255,255,0.4);font-style:italic\\'>Media unavailable</div>'"></video>` : event.messageType === 'audio' ? `<audio data-media-id="${escapeHtml(event.mediaId)}" controls style="width:100%;" onerror="this.outerHTML='<div style=\\'color:rgba(255,255,255,0.4);font-style:italic\\'>Audio unavailable</div>'"></audio>` : `<img data-media-id="${escapeHtml(event.mediaId)}" style="max-width:100%; max-height:400px; border-radius:8px; cursor:pointer;"  onerror="if(this.nextElementSibling){this.nextElementSibling.style.display='block'}; this.style.display='none'" />${event.thumbBase64 ? `<img src="${event.thumbBase64}" style="max-width:100%; max-height:400px; border-radius:8px; display:none; opacity:0.8" />` : ''}`}
                 </div>
                 ` : ''}
                 ${!event.mediaId && event.thumbBase64 && ['image', 'sticker', 'video'].includes(event.messageType) ? `
@@ -2965,6 +3008,7 @@
             `;
 
             modal.classList.add('active');
+            hydrateWorkspaceMedia(modal);
         }
 
         // Close event detail modal
@@ -3003,6 +3047,7 @@
                     renderEventStats(data.events || {});
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 console.error('Failed to load stats:', error);
             }
         }
@@ -3039,6 +3084,7 @@
                     throw new Error(error.error || 'Save failed');
                 }
             } catch (error) {
+                if (error.workspaceChanged) return;
                 console.error('Failed to save contacts:', error);
                 showToast('SAVE FAILED', 'error');
                 throw error;
@@ -3162,6 +3208,7 @@
                 loadSystemInfo();
                 showToast('CONTACT ADDED');
             } catch (error) {
+                if (error.workspaceChanged) return;
                 contacts.pop();
             }
         }
@@ -3184,6 +3231,7 @@
                 loadSystemInfo();
                 showToast('CONTACT REMOVED');
             } catch (error) {
+                if (error.workspaceChanged) return;
                 contacts.splice(index, 0, removedContact);
                 const searchInput = document.getElementById('contactSearchInput');
                 renderContacts(searchInput?.value || '');
@@ -3202,6 +3250,7 @@
                 renderContacts(searchInput?.value || '');
                 showToast(`TYPE UPDATED TO ${newType}`);
             } catch (error) {
+                if (error.workspaceChanged) return;
                 contacts[index].type = oldType;
                 const searchInput = document.getElementById('contactSearchInput');
                 renderContacts(searchInput?.value || '');
@@ -3322,6 +3371,7 @@
                 loadSystemInfo();
                 showToast('GROUP ADDED');
             } catch (error) {
+                if (error.workspaceChanged) return;
                 console.error('Failed to add group:', error);
                 showToast('FAILED TO ADD GROUP', 'error');
             }
@@ -3350,6 +3400,7 @@
                 loadSystemInfo();
                 showToast('GROUP REMOVED');
             } catch (error) {
+                if (error.workspaceChanged) return;
                 console.error('Failed to remove group:', error);
                 showToast('FAILED TO REMOVE', 'error');
             }
@@ -3377,6 +3428,7 @@
                 renderGroups(searchInput?.value || '');
                 showToast(`TYPE UPDATED TO ${newType}`);
             } catch (error) {
+                if (error.workspaceChanged) return;
                 group.type = oldType;
                 const searchInput = document.getElementById('groupSearchInput');
                 renderGroups(searchInput?.value || '');
@@ -3438,13 +3490,8 @@
             refreshIntervals = [];
 
             // Load initial data
-            loadConfig();
-            loadSystemInfo();
-            loadRecentEvents();
-            loadEventStats();
+            activateAccountWorkspace();
             loadWhatsAppAccounts();
-            loadTypeWebhooks();
-            loadAlertsStatus();
             updateBrowserAlertsBtn();
 
             // Auto-refresh data every 5 seconds
@@ -3459,9 +3506,8 @@
             // Refresh stats every 30 seconds
             refreshIntervals.push(setInterval(() => {
                 if (getAuthToken()) {
-                    loadConfig();
                     loadEventStats();
-                    loadAlertsStatus();
+                    loadSavedMessages(true);
                 }
             }, 30000));
         }

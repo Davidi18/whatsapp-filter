@@ -4,8 +4,10 @@
 
 const axios = require('axios');
 const logger = require('../utils/logger');
-const statsService = require('./stats');
 
+function createAlertService(options = {}) {
+const statsService = options.statsService || require('./stats');
+const env = options.env || process.env;
 const ALERT_LEVELS = {
   CRITICAL: 'critical',
   WARNING: 'warning',
@@ -31,16 +33,16 @@ const TELEGRAM_ICONS = {
 };
 
 // Per-event cooldown so reconnect loops don't spam every channel
-const ALERT_COOLDOWN_MS = parseInt(process.env.ALERT_COOLDOWN_MS) || 5 * 60 * 1000;
+const ALERT_COOLDOWN_MS = parseInt(env.ALERT_COOLDOWN_MS) || 5 * 60 * 1000;
 const lastSentAt = new Map();
 
 // Alerts webhook settings - env takes precedence, otherwise configurable at runtime (from UI)
 // Formats: 'generic' (raw alert JSON) or 'aos' (Agency-OS /api/notifications shape)
 const WEBHOOK_FORMATS = ['generic', 'aos'];
-let alertsWebhookUrl = process.env.ALERTS_WEBHOOK_URL || '';
-let alertsWebhookToken = process.env.ALERTS_WEBHOOK_TOKEN || '';
-let alertsWebhookFormat = WEBHOOK_FORMATS.includes((process.env.ALERTS_WEBHOOK_FORMAT || '').toLowerCase())
-  ? process.env.ALERTS_WEBHOOK_FORMAT.toLowerCase()
+let alertsWebhookUrl = env.ALERTS_WEBHOOK_URL || '';
+let alertsWebhookToken = env.ALERTS_WEBHOOK_TOKEN || '';
+let alertsWebhookFormat = WEBHOOK_FORMATS.includes((env.ALERTS_WEBHOOK_FORMAT || '').toLowerCase())
+  ? env.ALERTS_WEBHOOK_FORMAT.toLowerCase()
   : 'generic';
 
 /**
@@ -48,13 +50,13 @@ let alertsWebhookFormat = WEBHOOK_FORMATS.includes((process.env.ALERTS_WEBHOOK_F
  * Fields locked by env vars are ignored; undefined fields are left unchanged.
  */
 function setWebhookConfig({ url, token, format } = {}) {
-  if (url !== undefined && !process.env.ALERTS_WEBHOOK_URL) {
+  if (url !== undefined && !env.ALERTS_WEBHOOK_URL) {
     alertsWebhookUrl = (url || '').trim();
   }
-  if (token !== undefined && !process.env.ALERTS_WEBHOOK_TOKEN) {
+  if (token !== undefined && !env.ALERTS_WEBHOOK_TOKEN) {
     alertsWebhookToken = (token || '').trim();
   }
-  if (format !== undefined && !process.env.ALERTS_WEBHOOK_FORMAT) {
+  if (format !== undefined && !env.ALERTS_WEBHOOK_FORMAT) {
     const f = (format || 'generic').toLowerCase();
     if (WEBHOOK_FORMATS.includes(f)) {
       alertsWebhookFormat = f;
@@ -91,7 +93,7 @@ async function send(alert) {
     id: `alert_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
     timestamp: new Date().toISOString(),
     source: 'whatsapp-filter',
-    instance: process.env.INSTANCE_NAME || 'main',
+    instance: env.INSTANCE_NAME || 'main',
     level,
     event,
     title,
@@ -121,12 +123,12 @@ async function send(alert) {
   }
 
   // Send to Slack for critical and warning alerts
-  if (process.env.SLACK_WEBHOOK_URL && (level === ALERT_LEVELS.CRITICAL || level === ALERT_LEVELS.WARNING)) {
+  if (env.SLACK_WEBHOOK_URL && (level === ALERT_LEVELS.CRITICAL || level === ALERT_LEVELS.WARNING)) {
     promises.push(sendToSlack(alertPayload));
   }
 
   // Send to Telegram (all levels)
-  if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+  if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
     promises.push(sendToTelegram(alertPayload));
   }
 
@@ -194,7 +196,7 @@ function formatAosNotification(payload) {
     title: `${levelPrefix}${payload.title}`,
     body: bodyLines.filter(Boolean).join('\n'),
     type: 'info',
-    source: process.env.INSTANCE_NAME || 'whatsapp-filter',
+    source: env.INSTANCE_NAME || 'whatsapp-filter',
     payload: {
       url: '/notifications',
       event: payload.event,
@@ -208,7 +210,7 @@ function formatAosNotification(payload) {
  * Send alert to Slack
  */
 async function sendToSlack(payload) {
-  const url = process.env.SLACK_WEBHOOK_URL;
+  const url = env.SLACK_WEBHOOK_URL;
   if (!url) return;
 
   const slackMessage = formatSlackMessage(payload);
@@ -231,8 +233,8 @@ async function sendToSlack(payload) {
  * Send alert to Telegram (direct bot API - no middleman needed)
  */
 async function sendToTelegram(payload) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
+  const token = env.TELEGRAM_BOT_TOKEN;
+  const chatId = env.TELEGRAM_CHAT_ID;
   if (!token || !chatId) return;
 
   const icon = TELEGRAM_ICONS[payload.level] || TELEGRAM_ICONS.info;
@@ -346,7 +348,7 @@ function formatSlackMessage(payload) {
         text: action.label,
         emoji: true
       },
-      url: action.url.startsWith('http') ? action.url : `${process.env.BASE_URL || ''}${action.url}`
+      url: action.url.startsWith('http') ? action.url : `${env.BASE_URL || ''}${action.url}`
     }));
 
     blocks.push({
@@ -389,18 +391,18 @@ async function test() {
  */
 function getChannels() {
   return {
-    telegram: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
-    slack: !!process.env.SLACK_WEBHOOK_URL,
+    telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID),
+    slack: !!env.SLACK_WEBHOOK_URL,
     webhook: !!alertsWebhookUrl,
     webhookUrl: alertsWebhookUrl,
-    webhookFromEnv: !!process.env.ALERTS_WEBHOOK_URL,
+    webhookFromEnv: !!env.ALERTS_WEBHOOK_URL,
     webhookFormat: alertsWebhookFormat,
     webhookHasToken: !!alertsWebhookToken,
     cooldownMs: ALERT_COOLDOWN_MS
   };
 }
 
-module.exports = {
+return {
   ALERT_LEVELS,
   send,
   test,
@@ -409,3 +411,8 @@ module.exports = {
   getWebhookConfig,
   getWebhookUrl
 };
+
+}
+
+module.exports = createAlertService();
+module.exports.createAlertService = createAlertService;

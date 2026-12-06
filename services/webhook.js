@@ -6,9 +6,11 @@
 const axios = require('axios');
 const logger = require('../utils/logger');
 
+function createWebhookService(options = {}) {
+const env = options.env || process.env;
 // Default webhook URL
-let defaultWebhookUrl = process.env.WEBHOOK_URL || '';
-let secondaryWebhookUrl = process.env.SECONDARY_WEBHOOK_URL;
+let defaultWebhookUrl = env.WEBHOOK_URL || '';
+let secondaryWebhookUrl = env.SECONDARY_WEBHOOK_URL;
 
 // Per-type webhook URLs: { TYPE_NAME: 'https://...' }
 let typeWebhooks = {};
@@ -19,7 +21,7 @@ let lastError = null;
 let consecutiveFailures = 0;
 
 // Alert once when failures cross the threshold, and once more on recovery
-const FAILURE_ALERT_THRESHOLD = parseInt(process.env.WEBHOOK_FAILURE_ALERT_THRESHOLD) || 5;
+const FAILURE_ALERT_THRESHOLD = parseInt(env.WEBHOOK_FAILURE_ALERT_THRESHOLD) || 5;
 let failureAlertSent = false;
 
 // Secondary webhook stats
@@ -41,8 +43,8 @@ function init(url, secondaryUrl) {
   }
   if (secondaryUrl) {
     secondaryWebhookUrl = secondaryUrl;
-  } else if (process.env.SECONDARY_WEBHOOK_URL) {
-    secondaryWebhookUrl = process.env.SECONDARY_WEBHOOK_URL;
+  } else if (env.SECONDARY_WEBHOOK_URL) {
+    secondaryWebhookUrl = env.SECONDARY_WEBHOOK_URL;
   }
 
   if (secondaryWebhookUrl) {
@@ -265,7 +267,7 @@ async function forward(payload, metadata = {}) {
  */
 function notifyAlert(level, event, title, message, details) {
   try {
-    const alertService = require('./alerts');
+    const alertService = options.alertService || require('./alerts');
     alertService.send({
       level,
       event,
@@ -335,7 +337,7 @@ function resetStats() {
   };
 }
 
-module.exports = {
+return {
   init,
   setTypeWebhooks,
   getWebhookForType,
@@ -346,3 +348,8 @@ module.exports = {
   test,
   resetStats
 };
+
+}
+
+module.exports = createWebhookService();
+module.exports.createWebhookService = createWebhookService;

@@ -2,12 +2,13 @@
  * Event router - routes events to appropriate handlers
  */
 
-const messageHandler = require('./messages');
-const connectionHandler = require('./connection');
-const groupHandler = require('./groups');
-const genericHandler = require('./generic');
 const logger = require('../utils/logger');
 
+function createEventRouter(options = {}) {
+const messageHandler = options.messageHandler || require('./messages');
+const connectionHandler = options.connectionHandler || require('./connection');
+const groupHandler = options.groupHandler || require('./groups');
+const genericHandler = options.genericHandler || require('./generic');
 // Map events to handlers
 const EVENT_HANDLERS = {
   // Messages
@@ -34,7 +35,9 @@ const EVENT_HANDLERS = {
  * Route an event to the appropriate handler
  */
 async function routeEvent(event, payload, req = {}) {
+  payload = { ...payload, accountId: options.accountId || 'primary' };
   const context = {
+    accountId: options.accountId || 'primary',
     event,
     timestamp: new Date().toISOString(),
     ip: req.ip || 'unknown'
@@ -107,7 +110,7 @@ function getSupportedEvents() {
   return Object.keys(EVENT_HANDLERS);
 }
 
-module.exports = {
+return {
   routeEvent,
   detectEventType,
   setConfig,
@@ -115,3 +118,8 @@ module.exports = {
   getSupportedEvents,
   EVENT_HANDLERS
 };
+
+}
+
+module.exports = createEventRouter();
+module.exports.createEventRouter = createEventRouter;

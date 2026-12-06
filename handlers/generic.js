@@ -2,9 +2,10 @@
  * Generic event handler - catch-all for unhandled events
  */
 
-const statsService = require('../services/stats');
 const logger = require('../utils/logger');
 
+function createGenericHandler(options = {}) {
+const statsService = options.statsService || require('../services/stats');
 /**
  * Handle any event not caught by specific handlers
  */
@@ -38,4 +39,9 @@ async function handle(payload, context) {
   return { action: 'logged', event };
 }
 
-module.exports = { handle };
+return { handle };
+
+}
+
+module.exports = createGenericHandler();
+module.exports.createGenericHandler = createGenericHandler;

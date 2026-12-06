@@ -6,7 +6,9 @@ const fs = require('fs').promises;
 const path = require('path');
 const logger = require('../utils/logger');
 
-const STATS_FILE = path.join(__dirname, '..', 'config', 'stats.json');
+function createStatsService(options = {}) {
+const STATS_FILE = options.filePath || path.join(__dirname, '..', 'config', 'stats.json');
+const writeStats = require('../utils/atomicJson').createJsonWriter(STATS_FILE);
 const SAVE_INTERVAL = 5 * 60 * 1000; // 5 minutes
 const RECENT_EVENTS_LIMIT = parseInt(process.env.RECENT_EVENTS_LIMIT) || 100;
 
@@ -47,6 +49,8 @@ function createEmptyEventStats() {
     filtered: 0,
     forwarded: 0,
     failed: 0,
+    stored: 0,
+    allowed_no_webhook: 0,
     lastReceived: null
   };
 }
@@ -99,7 +103,7 @@ async function load() {
       ...savedStats,
       events: {
         ...createDefaultStats().events,
-        ...(savedStats.events || {})
+        ...Object.fromEntries(Object.entries(savedStats.events || {}).map(([event, counters]) => [event, { ...createEmptyEventStats(), ...counters }]))
       },
       alerts: {
         ...createDefaultStats().alerts,
@@ -125,7 +129,7 @@ async function load() {
 async function save() {
   try {
     stats.session.lastSaved = new Date().toISOString();
-    await fs.writeFile(STATS_FILE, JSON.stringify(stats, null, 2));
+    await writeStats(stats);
     logger.debug('Statistics saved');
   } catch (error) {
     logger.error('Failed to save stats', { error: error.message });
@@ -189,7 +193,7 @@ function increment(eventType, field = 'total') {
 
   // Update legacy stats for backward compatibility
   if (eventType === 'MESSAGES_UPSERT') {
-    stats.legacy.totalMessages++;
+    if (field === 'total') stats.legacy.totalMessages++;
     if (field === 'forwarded') {
       stats.legacy.allowedMessages++;
     } else if (field === 'filtered') {
@@ -312,7 +316,7 @@ function importLegacy(legacyStats) {
   }
 }
 
-module.exports = {
+return {
   load,
   save,
   startAutoSave,
@@ -328,3 +332,8 @@ module.exports = {
   importLegacy,
   KNOWN_EVENTS
 };
+
+}
+
+module.exports = createStatsService();
+module.exports.createStatsService = createStatsService;
