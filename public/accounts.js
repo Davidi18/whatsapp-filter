@@ -100,7 +100,7 @@
         const wait = Math.max(0, Math.ceil(((cooldowns.get(active) || 0) - Date.now()) / 1000));
         const ready = fresh() && account?.enabled && account.sendingEnabled && account.status === 'connected';
         el('sendAccountButton').disabled = !ready || sending || wait > 0 || busy.has(active);
-        text('sendAccountButton', sending ? 'Sending…' : wait ? `Wait ${wait}s` : 'Send message');
+        text('sendAccountButton', sending ? 'Sending…' : !fresh() ? 'Refresh status to send' : !account?.enabled ? 'Sending unavailable' : account.status !== 'connected' ? 'Connect to send' : !account.sendingEnabled ? 'Sending paused' : wait ? `Wait ${wait}s` : 'Send message');
         for (const id of ['sendRecipient', 'sendText']) el(id).disabled = sending;
         document.querySelectorAll('[data-account-tab]').forEach(button => { button.disabled = sending; });
         text('composerAccountLabel', labels[active]);
