@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self';">
-    <title>Filter Control</title>
+    <title>WhatsApp workspace</title>
 
     <!-- Retro Terminal Favicon -->
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2300ff9f'><rect x='2' y='3' width='20' height='14' rx='2' stroke='%2300ff9f' stroke-width='2' fill='%230d1b2a'/><path d='M6 7h2v2H6zM6 10h8v1H6z' fill='%2300ff9f'/><circle cx='18' cy='8' r='1' fill='%2300ff9f'/></svg>" type="image/svg+xml">
@@ -1377,7 +1377,7 @@
     <!-- Main Terminal (hidden until logged in) -->
     <div class="terminal hidden" id="mainTerminal">
         <div class="header">
-            <span>&gt; FILTER CONTROL SYSTEM</span>
+            <span class="app-brand"><span class="brand-mark" aria-hidden="true">W</span> WhatsApp workspace</span>
             <div class="header-right">
                 <span class="version-badge" id="versionBadge">v2.2</span>
                 <button class="logout-btn" onclick="handleLogout()">LOGOUT</button>
@@ -1385,65 +1385,35 @@
         </div>
 
         <div class="content">
-            <!-- Baileys QR Code Section (shown when Baileys mode and needs QR) -->
-            <div class="section hidden" id="baileysSection">
-                <div class="section-header">
-                    <span>PRIMARY WHATSAPP CONNECTION</span>
-                    <span class="baileys-status" id="baileysStatusBadge">CHECKING</span>
+            <div id="whatsappAccountsSection" class="account-workspace">
+                <div class="workspace-intro">
+                    <div><p class="workspace-eyebrow">YOUR WHATSAPP NUMBERS</p><h1>Choose where you work</h1></div>
+                    <p>A clear workspace for each number.</p>
                 </div>
-                <div class="section-content">
-                    <div class="qr-section" id="qrSection">
-                        <div id="qrDisplay">
-                            <div class="empty-state">
-                                <div>INITIALIZING...</div>
-                            </div>
-                        </div>
-                        <div class="qr-instructions" id="qrInstructions">
-                            Open WhatsApp on your phone > Settings > Linked Devices > Link a Device
-                        </div>
-                        <div class="pairing-section hidden" id="pairingSection">
-                            <div class="pairing-divider"><span>OR PAIR WITH CODE (keeps phone notifications)</span></div>
-                            <div class="pairing-form">
-                                <input type="tel" class="input-field" id="pairingPhoneInput" placeholder="972547554964" style="max-width: 200px;">
-                                <button class="btn btn-small" onclick="requestPairingCode()">GET CODE</button>
-                            </div>
-                            <div class="pairing-code-result hidden" id="pairingCodeResult">
-                                <div class="pairing-code" id="pairingCodeDisplay" onclick="copyToClipboard(this.textContent)" title="Click to copy"></div>
-                                <div class="qr-instructions">WhatsApp > Settings > Linked Devices > Link a Device > Link with phone number</div>
-                            </div>
-                        </div>
-                        <div class="baileys-actions">
-                            <button class="btn btn-small" onclick="reconnectBaileys()">RECONNECT</button>
-                            <button class="btn btn-small" onclick="logoutBaileys()" style="border-color: #ff4757; color: #ff4757;">LOGOUT</button>
-                        </div>
+                <div class="account-tabs" role="tablist" aria-label="WhatsApp numbers">
+                    <button id="accountTab-primary" class="account-tab" type="button" role="tab" aria-selected="true" aria-controls="workspace-primary" data-account-tab="primary">
+                        <span class="account-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v11m-4-4 4 4 4-4M5 13l-2 4v4h18v-4l-2-4M3 17h5l2 2h4l2-2h5"/></svg></span>
+                        <span class="account-tab-copy"><span class="account-tab-role">Primary number</span><strong>Inbox &amp; filtering</strong><span id="tabPhone-primary" class="account-tab-phone">Loading number…</span></span>
+                        <span class="account-tab-meta"><span id="tabStatus-primary" class="connection-pill">Checking</span><span id="tabDraft-primary" class="draft-indicator" hidden>Draft</span></span>
+                    </button>
+                    <button id="accountTab-secondary" class="account-tab" type="button" role="tab" aria-selected="false" aria-controls="workspace-secondary" tabindex="-1" data-account-tab="secondary">
+                        <span class="account-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m21 3-7 18-4-7-7-4 18-7ZM10 14 21 3"/></svg></span>
+                        <span class="account-tab-copy"><span class="account-tab-role">Second number</span><strong>Outgoing messages</strong><span id="tabPhone-secondary" class="account-tab-phone">Loading number…</span></span>
+                        <span class="account-tab-meta"><span id="tabStatus-secondary" class="connection-pill">Checking</span><span id="tabDraft-secondary" class="draft-indicator" hidden>Draft</span></span>
+                    </button>
+                </div>
+                <div id="accountsLoadError" class="account-notice" role="status" hidden>
+                    <span id="accountsLoadErrorText"></span><button type="button" id="refreshAccountsButton">Try again</button>
+                </div>
+                <section id="workspace-primary" class="number-workspace" role="tabpanel" aria-labelledby="accountTab-primary" data-workspace="primary">
+                    <div class="workspace-heading"><div><p class="workspace-eyebrow">PRIMARY NUMBER</p><h2>Inbox &amp; filtering</h2><p>Manage incoming messages, allowed contacts and forwarding.</p></div><span class="workspace-scope">Incoming activity only</span></div>
+                    <div id="accountPanel-primary"></div>
+                    <div class="primary-nav" role="tablist" aria-label="Primary number tools">
+                        <button type="button" role="tab" id="primaryTab-activity" aria-controls="primaryView-activity" aria-selected="true" data-primary-view="activity">Activity</button>
+                        <button type="button" role="tab" id="primaryTab-contacts" aria-controls="primaryView-contacts" aria-selected="false" tabindex="-1" data-primary-view="contacts">Contacts &amp; groups</button>
+                        <button type="button" role="tab" id="primaryTab-routing" aria-controls="primaryView-routing" aria-selected="false" tabindex="-1" data-primary-view="routing">Routing &amp; alerts</button>
                     </div>
-                </div>
-            </div>
-
-            <div class="section" id="whatsappAccountsSection">
-                <div class="section-header"><span>WHATSAPP NUMBERS &amp; SENDING</span></div>
-                <div class="section-content">
-                    <p class="accounts-help">The primary number handles incoming filters. The second number is for manual outgoing messages. Sending permissions are independent of connection status.</p>
-                    <p id="accountsLoadError" role="status" class="accounts-help"></p>
-                    <div id="whatsappAccountCards" class="account-grid"></div>
-                    <form id="accountSendForm" class="account-send-form">
-                        <h3>SEND ONE MESSAGE</h3>
-                        <label for="sendAccount">Send from</label>
-                        <select id="sendAccount" class="input-field">
-                            <option value="secondary" selected>Second number</option>
-                            <option value="primary">Primary number</option>
-                        </select>
-                        <p id="senderSummary" class="accounts-help" aria-live="polite">Loading sender status…</p>
-                        <label for="sendRecipient">Recipient (country code + number)</label>
-                        <input id="sendRecipient" class="input-field" type="tel" placeholder="+972501234567" autocomplete="off" required pattern="\+?[0-9]{7,15}">
-                        <label for="sendText">Message</label>
-                        <textarea id="sendText" class="input-field" rows="4" maxlength="10000" required></textarea>
-                        <button id="sendAccountButton" class="btn" type="submit" disabled>SEND MESSAGE</button>
-                        <p id="sendAccountResult" role="status" aria-live="polite"></p>
-                    </form>
-                </div>
-            </div>
-
+                    <div id="primaryView-activity" role="tabpanel" aria-labelledby="primaryTab-activity">
             <!-- Connection Banner -->
             <div class="connection-banner status-unknown" id="connectionBanner">
                 <span class="status-dot"></span>
@@ -1517,56 +1487,6 @@
                 </div>
             </div>
 
-            <!-- Webhook Configuration -->
-            <div class="section collapsed" id="webhookSection">
-                <div class="section-header section-toggle" onclick="toggleSection(this)">
-                    <span><span class="toggle-icon">▼</span> WEBHOOK CONFIGURATION</span>
-                    <span id="webhookStatusBadge" class="baileys-status disconnected" style="font-size: 10px; padding: 4px 8px;">NOT SET</span>
-                </div>
-                <div class="section-content">
-                    <div id="webhookEnvWarning" class="hidden" style="background: rgba(255,165,0,0.1); border: 1px solid rgba(255,165,0,0.3); border-radius: 4px; padding: 10px; margin-bottom: 15px; font-size: 11px; color: #ffa500;">
-                        Webhook URL is set via environment variable and cannot be changed from UI
-                    </div>
-                    <div class="add-form form-webhook">
-                        <div class="input-group">
-                            <div class="input-label">WEBHOOK URL (n8n)</div>
-                            <input
-                                type="url"
-                                class="input-field"
-                                placeholder="https://n8n.example.com/webhook/..."
-                                id="webhookUrlInput"
-                            >
-                        </div>
-                        <div class="input-group no-label">
-                            <button class="btn" onclick="saveWebhookUrl()">SAVE</button>
-                        </div>
-                        <div class="input-group no-label">
-                            <button class="btn" onclick="testWebhook()">TEST</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Type-Based Webhooks -->
-            <div class="section collapsed" id="typeWebhooksSection">
-                <div class="section-header section-toggle" onclick="toggleSection(this)">
-                    <span><span class="toggle-icon">▼</span> TYPE WEBHOOKS</span>
-                    <span id="typeWebhooksCount" style="font-size: 10px; opacity: 0.7;">0 configured</span>
-                </div>
-                <div class="section-content">
-                    <div style="background: rgba(0,255,159,0.05); border: 1px solid rgba(0,255,159,0.2); border-radius: 4px; padding: 10px; margin-bottom: 15px; font-size: 11px; opacity: 0.8;">
-                        Configure different webhook URLs for different contact/group types. If not set, the default webhook will be used.
-                    </div>
-                    <div id="typeWebhooksList" class="contact-list">
-                        <!-- Populated by JS -->
-                    </div>
-                    <div style="margin-top: 15px; display: flex; gap: 10px;">
-                        <button class="btn" onclick="saveTypeWebhooks()">SAVE ALL</button>
-                        <button class="btn btn-small" onclick="loadTypeWebhooks()" style="padding: 12px 15px;">REFRESH</button>
-                    </div>
-                </div>
-            </div>
-
             <!-- Event Statistics -->
             <div class="section collapsed">
                 <div class="section-header section-toggle" onclick="toggleSection(this)">
@@ -1579,80 +1499,9 @@
                 </div>
             </div>
 
-            <!-- Alerts & Monitoring -->
-            <div class="section collapsed">
-                <div class="section-header section-toggle" onclick="toggleSection(this)">
-                    <span><span class="toggle-icon">▼</span> ALERTS &amp; MONITORING</span>
-                    <span id="alertsSentCount" style="font-size: 10px; opacity: 0.7;"></span>
-                </div>
-                <div class="section-content">
-                    <div style="background: rgba(0,255,159,0.05); border: 1px solid rgba(0,255,159,0.2); border-radius: 4px; padding: 10px; margin-bottom: 15px; font-size: 11px; opacity: 0.8; line-height: 1.6;">
-                        Get notified when WhatsApp disconnects, reconnection fails, or webhook delivery breaks.
-                        Server channels are configured via environment variables:
-                        <span style="font-family: monospace;">TELEGRAM_BOT_TOKEN</span> + <span style="font-family: monospace;">TELEGRAM_CHAT_ID</span>,
-                        <span style="font-family: monospace;">SLACK_WEBHOOK_URL</span>,
-                        <span style="font-family: monospace;">ALERTS_WEBHOOK_URL</span>.
-                    </div>
-                    <div class="event-stats-grid" id="alertChannelsList">
-                        <!-- Populated by JS -->
-                    </div>
-                    <!-- Read-only view when the webhook is managed via environment variables -->
-                    <div id="alertsWebhookEnvView" class="hidden" style="margin-top: 15px;">
-                        <div style="background: rgba(0,255,159,0.05); border: 1px solid rgba(0,255,159,0.2); border-radius: 4px; padding: 12px; font-size: 11px; line-height: 1.8;">
-                            <div style="opacity: 0.7;">ALERTS WEBHOOK — managed via environment variables (<span style="font-family: monospace;">ALERTS_WEBHOOK_URL / _TOKEN / _FORMAT</span>)</div>
-                            <div style="font-family: monospace; word-break: break-all;" id="alertsWebhookEnvUrl"></div>
-                            <div style="opacity: 0.8;">FORMAT: <span id="alertsWebhookEnvFormat"></span> &nbsp;·&nbsp; TOKEN: <span id="alertsWebhookEnvToken"></span></div>
-                        </div>
-                        <div style="margin-top: 10px;">
-                            <button class="btn" onclick="testAlert()">TEST</button>
-                        </div>
-                    </div>
-                    <!-- Editable form when the webhook is configured from the UI -->
-                    <div id="alertsWebhookForm">
-                        <div class="add-form form-webhook" style="margin-top: 15px;">
-                            <div class="input-group">
-                                <div class="input-label">ALERTS WEBHOOK URL (your interface)</div>
-                                <input
-                                    type="url"
-                                    class="input-field"
-                                    placeholder="https://agency-os.online/api/notifications"
-                                    id="alertsWebhookInput"
-                                >
-                            </div>
-                            <div class="input-group no-label">
-                                <button class="btn" onclick="saveAlertsWebhook()">SAVE</button>
-                            </div>
-                            <div class="input-group no-label">
-                                <button class="btn" onclick="testAlert()">TEST</button>
-                            </div>
-                        </div>
-                        <div class="add-form" style="margin-top: 12px; grid-template-columns: 1fr auto;">
-                            <div class="input-group">
-                                <div class="input-label">BEARER TOKEN (Authorization header)</div>
-                                <input
-                                    type="password"
-                                    class="input-field"
-                                    placeholder="paste token..."
-                                    id="alertsTokenInput"
-                                    oninput="this.dataset.dirty='1'"
-                                    autocomplete="off"
-                                >
-                            </div>
-                            <div class="input-group">
-                                <div class="input-label">PAYLOAD FORMAT</div>
-                                <select class="input-field" id="alertsFormatSelect" style="min-width: 160px;">
-                                    <option value="generic">GENERIC JSON</option>
-                                    <option value="aos">AOS NOTIFICATION</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-                    <div style="margin-top: 15px; display: flex; gap: 10px; flex-wrap: wrap;">
-                        <button class="btn" id="browserAlertsBtn" onclick="toggleBrowserAlerts()">BROWSER ALERTS: OFF</button>
-                    </div>
-                </div>
-            </div>
 
+                    </div>
+                    <div id="primaryView-contacts" role="tabpanel" aria-labelledby="primaryTab-contacts" hidden>
             <div class="section">
                 <div class="section-header">+ ADD NEW CONTACT</div>
                 <div class="section-content">
@@ -1761,6 +1610,133 @@
                 </div>
             </div>
 
+
+                    </div>
+                    <div id="primaryView-routing" role="tabpanel" aria-labelledby="primaryTab-routing" hidden>
+            <!-- Webhook Configuration -->
+            <div class="section collapsed" id="webhookSection">
+                <div class="section-header section-toggle" onclick="toggleSection(this)">
+                    <span><span class="toggle-icon">▼</span> WEBHOOK CONFIGURATION</span>
+                    <span id="webhookStatusBadge" class="baileys-status disconnected" style="font-size: 10px; padding: 4px 8px;">NOT SET</span>
+                </div>
+                <div class="section-content">
+                    <div id="webhookEnvWarning" class="hidden" style="background: rgba(255,165,0,0.1); border: 1px solid rgba(255,165,0,0.3); border-radius: 4px; padding: 10px; margin-bottom: 15px; font-size: 11px; color: #ffa500;">
+                        Webhook URL is set via environment variable and cannot be changed from UI
+                    </div>
+                    <div class="add-form form-webhook">
+                        <div class="input-group">
+                            <div class="input-label">WEBHOOK URL (n8n)</div>
+                            <input
+                                type="url"
+                                class="input-field"
+                                placeholder="https://n8n.example.com/webhook/..."
+                                id="webhookUrlInput"
+                            >
+                        </div>
+                        <div class="input-group no-label">
+                            <button class="btn" onclick="saveWebhookUrl()">SAVE</button>
+                        </div>
+                        <div class="input-group no-label">
+                            <button class="btn" onclick="testWebhook()">TEST</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Type-Based Webhooks -->
+            <div class="section collapsed" id="typeWebhooksSection">
+                <div class="section-header section-toggle" onclick="toggleSection(this)">
+                    <span><span class="toggle-icon">▼</span> TYPE WEBHOOKS</span>
+                    <span id="typeWebhooksCount" style="font-size: 10px; opacity: 0.7;">0 configured</span>
+                </div>
+                <div class="section-content">
+                    <div style="background: rgba(0,255,159,0.05); border: 1px solid rgba(0,255,159,0.2); border-radius: 4px; padding: 10px; margin-bottom: 15px; font-size: 11px; opacity: 0.8;">
+                        Configure different webhook URLs for different contact/group types. If not set, the default webhook will be used.
+                    </div>
+                    <div id="typeWebhooksList" class="contact-list">
+                        <!-- Populated by JS -->
+                    </div>
+                    <div style="margin-top: 15px; display: flex; gap: 10px;">
+                        <button class="btn" onclick="saveTypeWebhooks()">SAVE ALL</button>
+                        <button class="btn btn-small" onclick="loadTypeWebhooks()" style="padding: 12px 15px;">REFRESH</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Alerts & Monitoring -->
+            <div class="section collapsed">
+                <div class="section-header section-toggle" onclick="toggleSection(this)">
+                    <span><span class="toggle-icon">▼</span> ALERTS &amp; MONITORING</span>
+                    <span id="alertsSentCount" style="font-size: 10px; opacity: 0.7;"></span>
+                </div>
+                <div class="section-content">
+                    <div style="background: rgba(0,255,159,0.05); border: 1px solid rgba(0,255,159,0.2); border-radius: 4px; padding: 10px; margin-bottom: 15px; font-size: 11px; opacity: 0.8; line-height: 1.6;">
+                        Get notified when WhatsApp disconnects, reconnection fails, or webhook delivery breaks.
+                        Server channels are configured via environment variables:
+                        <span style="font-family: monospace;">TELEGRAM_BOT_TOKEN</span> + <span style="font-family: monospace;">TELEGRAM_CHAT_ID</span>,
+                        <span style="font-family: monospace;">SLACK_WEBHOOK_URL</span>,
+                        <span style="font-family: monospace;">ALERTS_WEBHOOK_URL</span>.
+                    </div>
+                    <div class="event-stats-grid" id="alertChannelsList">
+                        <!-- Populated by JS -->
+                    </div>
+                    <!-- Read-only view when the webhook is managed via environment variables -->
+                    <div id="alertsWebhookEnvView" class="hidden" style="margin-top: 15px;">
+                        <div style="background: rgba(0,255,159,0.05); border: 1px solid rgba(0,255,159,0.2); border-radius: 4px; padding: 12px; font-size: 11px; line-height: 1.8;">
+                            <div style="opacity: 0.7;">ALERTS WEBHOOK — managed via environment variables (<span style="font-family: monospace;">ALERTS_WEBHOOK_URL / _TOKEN / _FORMAT</span>)</div>
+                            <div style="font-family: monospace; word-break: break-all;" id="alertsWebhookEnvUrl"></div>
+                            <div style="opacity: 0.8;">FORMAT: <span id="alertsWebhookEnvFormat"></span> &nbsp;·&nbsp; TOKEN: <span id="alertsWebhookEnvToken"></span></div>
+                        </div>
+                        <div style="margin-top: 10px;">
+                            <button class="btn" onclick="testAlert()">TEST</button>
+                        </div>
+                    </div>
+                    <!-- Editable form when the webhook is configured from the UI -->
+                    <div id="alertsWebhookForm">
+                        <div class="add-form form-webhook" style="margin-top: 15px;">
+                            <div class="input-group">
+                                <div class="input-label">ALERTS WEBHOOK URL (your interface)</div>
+                                <input
+                                    type="url"
+                                    class="input-field"
+                                    placeholder="https://agency-os.online/api/notifications"
+                                    id="alertsWebhookInput"
+                                >
+                            </div>
+                            <div class="input-group no-label">
+                                <button class="btn" onclick="saveAlertsWebhook()">SAVE</button>
+                            </div>
+                            <div class="input-group no-label">
+                                <button class="btn" onclick="testAlert()">TEST</button>
+                            </div>
+                        </div>
+                        <div class="add-form" style="margin-top: 12px; grid-template-columns: 1fr auto;">
+                            <div class="input-group">
+                                <div class="input-label">BEARER TOKEN (Authorization header)</div>
+                                <input
+                                    type="password"
+                                    class="input-field"
+                                    placeholder="paste token..."
+                                    id="alertsTokenInput"
+                                    oninput="this.dataset.dirty='1'"
+                                    autocomplete="off"
+                                >
+                            </div>
+                            <div class="input-group">
+                                <div class="input-label">PAYLOAD FORMAT</div>
+                                <select class="input-field" id="alertsFormatSelect" style="min-width: 160px;">
+                                    <option value="generic">GENERIC JSON</option>
+                                    <option value="aos">AOS NOTIFICATION</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="margin-top: 15px; display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button class="btn" id="browserAlertsBtn" onclick="toggleBrowserAlerts()">BROWSER ALERTS: OFF</button>
+                    </div>
+                </div>
+            </div>
+
             <!-- Backup & Restore -->
             <div class="section collapsed">
                 <div class="section-header section-toggle" onclick="toggleSection(this)">
@@ -1781,10 +1757,37 @@
                     </div>
                 </div>
             </div>
+                    </div>
+                    <details class="primary-compose" id="primaryCompose">
+                        <summary>Send a message from the primary number <span>Optional</span></summary>
+                        <div id="composeHost-primary"></div>
+                    </details>
+                </section>
+                <section id="workspace-secondary" class="number-workspace" role="tabpanel" aria-labelledby="accountTab-secondary" data-workspace="secondary" hidden>
+                    <div class="workspace-heading"><div><p class="workspace-eyebrow">SECOND NUMBER</p><h2>Outgoing messages</h2><p>A dedicated space for sending one message at a time.</p></div><span class="workspace-scope">Separate WhatsApp connection</span></div>
+                    <div class="outgoing-layout">
+                        <div id="composeHost-secondary"></div>
+                        <aside><div id="accountPanel-secondary"></div><div class="workspace-note"><strong>Your inbox stays separate</strong><p>Contacts, groups and incoming activity belong to the primary number.</p><button type="button" id="goToPrimary">Go to inbox <span aria-hidden="true">→</span></button></div></aside>
+                    </div>
+                </section>
+            </div>
+            <form id="accountSendForm" class="account-send-form">
+                <div class="composer-heading"><span class="workspace-eyebrow">NEW MESSAGE</span><h3>Who would you like to message?</h3></div>
+                <input type="hidden" id="sendAccount" value="primary">
+                <div class="composer-sender"><span class="sender-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m21 3-7 18-4-7-7-4 18-7ZM10 14 21 3"/></svg></span><div><span class="composer-label">SENDING FROM <span id="composerAccountLabel">Primary number</span></span><strong id="composerPhone">Loading number…</strong></div><span id="composerPermission" class="permission-pill">Checking</span></div>
+                <div id="senderSummary" class="composer-guidance" role="status"></div>
+                <label for="sendRecipient">Recipient</label>
+                <input id="sendRecipient" class="input-field" type="tel" placeholder="+972 50 123 4567" autocomplete="off" aria-describedby="recipientHint" required>
+                <span id="recipientHint" class="field-hint">Include the country code. One recipient per message.</span>
+                <div class="message-label"><label for="sendText">Message</label><span id="messageCount">0 / 10,000</span></div>
+                <textarea id="sendText" class="input-field" rows="6" maxlength="10000" placeholder="Write your message…" required></textarea>
+                <div class="composer-footer"><span>Only the number shown above will send this message.</span><button id="sendAccountButton" class="btn" type="submit" disabled>Send message</button></div>
+                <p id="sendAccountResult" class="send-result" role="status" aria-live="polite" hidden></p>
+            </form>
         </div>
     </div>
 
-    <div class="toast" id="toast"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script src="/accounts.js"></script>
     <script>
@@ -1891,6 +1894,7 @@
         }
 
         function showLoginScreen() {
+            resetWhatsAppWorkspace();
             document.getElementById('loginScreen').classList.remove('hidden');
             document.getElementById('mainTerminal').classList.add('hidden');
             document.getElementById('loginUsername').value = '';
@@ -1932,8 +1936,6 @@
         let contacts = [];
         let groups = [];
         let stats = { totalMessages: 0, filteredMessages: 0, allowedMessages: 0 };
-        let baileysMode = false;
-        let baileysStatus = 'unknown';
         let availableTypes = {
             contact: ['PERSONAL', 'BUSINESS', 'VIP', 'TEMP'],
             group: ['GENERAL', 'BUSINESS', 'VIP', 'TEMP']
@@ -1967,196 +1969,6 @@
                 groupTypeSelect.innerHTML = availableTypes.group.map(t =>
                     `<option value="${t}">${t}</option>`
                 ).join('');
-            }
-        }
-
-        // ============ BAILEYS FUNCTIONS ============
-
-        async function loadBaileysStatus() {
-            try {
-                const response = await authFetch('/api/baileys/status');
-                if (response.ok) {
-                    const data = await response.json();
-                    baileysMode = data.enabled;
-                    baileysStatus = data.status;
-
-                    updateBaileysUI(data);
-                }
-            } catch (error) {
-                console.error('Failed to load Baileys status:', error);
-            }
-        }
-
-        function updateBaileysUI(data) {
-            const section = document.getElementById('baileysSection');
-            const badge = document.getElementById('baileysStatusBadge');
-            const qrDisplay = document.getElementById('qrDisplay');
-            const instructions = document.getElementById('qrInstructions');
-            const qrSection = document.getElementById('qrSection');
-            const baileysActions = document.querySelector('.baileys-actions');
-            const pairingSection = document.getElementById('pairingSection');
-
-            // Group import from WhatsApp is only available in Baileys mode
-            const importBtn = document.getElementById('importGroupsBtn');
-            if (importBtn) importBtn.classList.toggle('hidden', !data.enabled);
-
-            if (!data.enabled) {
-                section.classList.add('hidden');
-                return;
-            }
-
-            // Pairing code is only possible while waiting for QR scan
-            if (pairingSection) {
-                pairingSection.classList.toggle('hidden', data.status !== 'waiting_qr');
-                if (data.status !== 'waiting_qr') {
-                    document.getElementById('pairingCodeResult')?.classList.add('hidden');
-                }
-            }
-
-            section.classList.remove('hidden');
-
-            // Update status badge
-            badge.className = `baileys-status ${data.status}`;
-            badge.textContent = data.status.toUpperCase().replace('_', ' ');
-
-            // Update QR display based on status
-            if (data.status === 'connected') {
-                // Compact mode when connected - hide QR section content, show minimal info
-                qrSection.style.padding = '15px';
-                qrDisplay.innerHTML = `
-                    <div style="display: flex; align-items: center; gap: 12px; color: #00ff9f;">
-                        <span style="font-size: 24px;">&#10004;</span>
-                        <span style="font-weight: 600;">WHATSAPP CONNECTED</span>
-                        <span style="opacity: 0.7; font-size: 12px;">${data.phoneNumber ? '+' + data.phoneNumber : ''}</span>
-                    </div>
-                `;
-                instructions.style.display = 'none';
-                if (baileysActions) baileysActions.style.marginTop = '10px';
-            } else if (data.status === 'waiting_qr' && data.hasQRCode) {
-                // Full QR display mode
-                qrSection.style.padding = '30px';
-                instructions.style.display = 'block';
-                loadQRCode();
-                instructions.textContent = 'Scan this QR code with WhatsApp to connect.';
-                if (baileysActions) baileysActions.style.marginTop = '20px';
-            } else if (data.status === 'connecting') {
-                qrSection.style.padding = '20px';
-                qrDisplay.innerHTML = `
-                    <div class="empty-state">
-                        <div class="blink">CONNECTING...</div>
-                    </div>
-                `;
-                instructions.style.display = 'block';
-                instructions.textContent = 'Establishing connection to WhatsApp...';
-            } else if (data.status === 'disconnected') {
-                qrSection.style.padding = '20px';
-                qrDisplay.innerHTML = `
-                    <div style="display: flex; align-items: center; gap: 12px; color: #ff4757;">
-                        <span style="font-size: 24px;">&#10006;</span>
-                        <span style="font-weight: 600;">DISCONNECTED</span>
-                    </div>
-                `;
-                instructions.style.display = 'block';
-                instructions.textContent = 'Click RECONNECT to establish a new connection.';
-            } else {
-                qrSection.style.padding = '20px';
-                qrDisplay.innerHTML = `
-                    <div class="empty-state">
-                        <div>INITIALIZING...</div>
-                    </div>
-                `;
-                instructions.style.display = 'block';
-            }
-        }
-
-        async function loadQRCode() {
-            try {
-                const response = await authFetch('/api/qrcode');
-                if (response.ok) {
-                    const data = await response.json();
-                    if (data.available && data.base64) {
-                        document.getElementById('qrDisplay').innerHTML = `
-                            <div class="qr-container">
-                                <img src="${data.base64}" alt="QR Code" />
-                            </div>
-                        `;
-                    }
-                }
-            } catch (error) {
-                console.error('Failed to load QR code:', error);
-            }
-        }
-
-        async function reconnectBaileys() {
-            try {
-                showToast('RECONNECTING...');
-                const response = await authFetch('/api/baileys/connect', {
-                    method: 'POST'
-                });
-
-                if (response.ok) {
-                    showToast('CONNECTING TO WHATSAPP');
-                    setTimeout(loadBaileysStatus, 2000);
-                } else {
-                    const error = await response.json();
-                    showToast(error.error || 'FAILED TO CONNECT', 'error');
-                }
-            } catch (error) {
-                showToast('CONNECTION ERROR', 'error');
-            }
-        }
-
-        async function logoutBaileys() {
-            if (!confirm('Are you sure you want to logout? You will need to scan the QR code again.')) {
-                return;
-            }
-
-            try {
-                const response = await authFetch('/api/baileys/logout', {
-                    method: 'POST'
-                });
-
-                if (response.ok) {
-                    showToast('LOGGED OUT');
-                    setTimeout(loadBaileysStatus, 1000);
-                } else {
-                    showToast('LOGOUT FAILED', 'error');
-                }
-            } catch (error) {
-                showToast('LOGOUT ERROR', 'error');
-            }
-        }
-
-        async function requestPairingCode() {
-            const input = document.getElementById('pairingPhoneInput');
-            const phone = input.value.trim().replace(/\D/g, '');
-
-            if (phone.length < 10 || phone.length > 15) {
-                showToast('INVALID PHONE NUMBER', 'error');
-                input.focus();
-                return;
-            }
-
-            showToast('REQUESTING CODE...');
-
-            try {
-                const response = await authFetch('/api/baileys/pairing-code', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone })
-                });
-
-                const data = await response.json();
-
-                if (response.ok && data.code) {
-                    document.getElementById('pairingCodeDisplay').textContent = data.code;
-                    document.getElementById('pairingCodeResult').classList.remove('hidden');
-                    showToast('PAIRING CODE READY');
-                } else {
-                    showToast(data.error || 'FAILED TO GET CODE', 'error');
-                }
-            } catch (error) {
-                showToast('CONNECTION ERROR', 'error');
             }
         }
 
@@ -2873,9 +2685,6 @@
 
                     // Update connection status with mode
                     updateConnectionBanner(data.connection, data.mode);
-
-                    // Update mode in UI if changed
-                    baileysMode = data.mode === 'baileys';
                 }
             } catch (error) {
                 document.getElementById('uptime').textContent = '--:--:--';
@@ -2896,12 +2705,14 @@
             notifyConnectionChange(status);
 
             banner.className = `connection-banner status-${status}`;
+            // Direct connections have a dedicated account profile above.
+            banner.hidden = mode === 'baileys';
 
             // Show friendly text based on mode
             if (mode === 'baileys') {
                 if (status === 'unknown' || status === 'disconnected') {
                     document.getElementById('connStatus').textContent = 'AWAITING CONNECTION';
-                    document.getElementById('connSince').textContent = 'Check QR code section above';
+                    document.getElementById('connSince').textContent = 'Open Connection settings for the primary number';
                 } else {
                     document.getElementById('connStatus').textContent = status.toUpperCase();
                     document.getElementById('connSince').textContent = 'Baileys Direct Connection';
@@ -3573,15 +3384,17 @@
             }
         }
 
+        let toastTimeout;
         function showToast(message, type = 'success') {
+            clearTimeout(toastTimeout);
             const toast = document.getElementById('toast');
             toast.textContent = message;
             toast.className = `toast ${type === 'error' ? 'error' : ''}`;
             toast.classList.add('show');
 
-            setTimeout(() => {
+            toastTimeout = setTimeout(() => {
                 toast.classList.remove('show');
-            }, 2000);
+            }, 3500);
         }
 
         // Enter key navigation for contacts form
@@ -3629,7 +3442,6 @@
             loadSystemInfo();
             loadRecentEvents();
             loadEventStats();
-            loadBaileysStatus();
             loadWhatsAppAccounts();
             loadTypeWebhooks();
             loadAlertsStatus();
@@ -3640,7 +3452,6 @@
                 if (getAuthToken()) {
                     loadSystemInfo();
                     loadRecentEvents();
-                    loadBaileysStatus();
                     loadWhatsAppAccounts();
                 }
             }, 5000));
