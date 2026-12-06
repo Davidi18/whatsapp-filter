@@ -19,6 +19,7 @@ const webhookService = require('./services/webhook');
 const messageStore = require('./services/messageStore');
 const mediaStore = require('./services/mediaStore');
 const baileysService = require('./services/baileys');
+const baileysAccounts = require('./services/baileysAccounts').createAccounts();
 
 // Handlers
 const eventRouter = require('./handlers/index');
@@ -282,6 +283,7 @@ async function saveConfig() {
 // Apply authentication and IP whitelist to admin routes
 app.use('/api', authMiddleware);
 app.use('/', ipWhitelist);
+app.use('/api/baileys/accounts', require('./handlers/accountRoutes')(baileysAccounts));
 
 // ============ AUTH ENDPOINTS (PUBLIC) ============
 
@@ -640,7 +642,7 @@ app.post('/api/baileys/connect', async (req, res) => {
   }
 
   try {
-    const result = await baileysService.connect();
+    const result = await baileysAccounts.connect('primary');
     res.json({ success: result, message: result ? 'Connecting...' : 'Failed to start connection' });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -650,7 +652,7 @@ app.post('/api/baileys/connect', async (req, res) => {
 // Disconnect Baileys
 app.post('/api/baileys/disconnect', async (req, res) => {
   try {
-    await baileysService.disconnect();
+    await baileysAccounts.disconnect('primary');
     res.json({ success: true, message: 'Disconnected (session kept - use /api/baileys/connect to resume without a new QR)' });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -677,31 +679,21 @@ app.post('/api/baileys/pairing-code', async (req, res) => {
 // Logout and clear session
 app.post('/api/baileys/logout', async (req, res) => {
   try {
-    await baileysService.logout();
-    await baileysService.clearAuthState();
+    await baileysAccounts.disconnect('primary', true);
     res.json({ success: true, message: 'Logged out and session cleared' });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
-// Send message via Baileys
+// Backward-compatible primary sender; governed by the same server-side switch.
 app.post('/api/baileys/send', async (req, res) => {
-  if (!BAILEYS_ENABLED) {
-    return res.status(400).json({ error: 'Baileys mode is not enabled' });
-  }
-
-  const { to, message } = req.body;
-
-  if (!to || !message) {
-    return res.status(400).json({ error: 'Missing required fields: to, message' });
-  }
-
   try {
-    const result = await baileysService.sendMessage(to, message);
-    res.json({ success: true, messageId: result.key.id });
+    const result = await baileysAccounts.send('primary', req.body.to, req.body.message, req.get('Idempotency-Key'));
+    res.json({ success: true, accountId: 'primary', messageId: result.key.id, replayed: result.replayed });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    if (error.retryAfterSeconds) res.set('Retry-After', String(error.retryAfterSeconds));
+    res.status(error.status || 500).json({ error: error.message, code: error.code, retryAfterSeconds: error.retryAfterSeconds });
   }
 });
 
@@ -1478,6 +1470,7 @@ app.use((req, res) => {
 async function startServer() {
   // Load configuration
   await loadConfig();
+  await baileysAccounts.load();
 
   // Load stats
   await statsService.load();
@@ -1497,6 +1490,7 @@ async function startServer() {
 
   // Initialize Baileys if enabled
   if (BAILEYS_ENABLED) {
+    baileysAccounts.start().catch(err => logger.error('Secondary WhatsApp startup failed', { error: err.message }));
     baileysEvents.initialize();
     // Auto-connect Baileys on startup
     baileysEvents.start().catch(err => {
@@ -1626,9 +1620,7 @@ process.on('uncaughtException', (error) => {
 // Graceful shutdown
 process.on('SIGTERM', async () => {
   logger.info('Received SIGTERM, shutting down gracefully');
-  if (BAILEYS_ENABLED) {
-    await baileysEvents.stop();
-  }
+  await baileysAccounts.stop();
   await saveConfig();
   await statsService.save();
   await messageStore.save();
@@ -1637,9 +1629,7 @@ process.on('SIGTERM', async () => {
 
 process.on('SIGINT', async () => {
   logger.info('Received SIGINT, shutting down gracefully');
-  if (BAILEYS_ENABLED) {
-    await baileysEvents.stop();
-  }
+  await baileysAccounts.stop();
   await saveConfig();
   await statsService.save();
   await messageStore.save();

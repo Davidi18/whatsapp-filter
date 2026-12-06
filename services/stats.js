@@ -142,16 +142,7 @@ function startAutoSave() {
     save().catch(err => logger.error('Auto-save failed', { error: err.message }));
   }, SAVE_INTERVAL);
 
-  // Ensure save on exit
-  process.on('SIGTERM', async () => {
-    await save();
-    process.exit(0);
-  });
-
-  process.on('SIGINT', async () => {
-    await save();
-    process.exit(0);
-  });
+  // server.js owns shutdown and awaits all account disconnects and saves.
 }
 
 /**

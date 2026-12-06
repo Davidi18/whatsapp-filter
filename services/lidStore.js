@@ -8,7 +8,8 @@ const fs = require('fs').promises;
 const path = require('path');
 const logger = require('../utils/logger');
 
-const LID_MAP_PATH = path.join(__dirname, '..', 'config', 'lid-map.json');
+function createLidStore(filePath = path.join(__dirname, '..', 'config', 'lid-map.json')) {
+const LID_MAP_PATH = filePath;
 
 // In-memory mapping: lidNumber → { phone, name, updatedAt }
 const lidMap = new Map();
@@ -93,9 +94,14 @@ function size() {
   return lidMap.size;
 }
 
-module.exports = {
+return {
   load,
   save,
   resolve,
   size
 };
+
+}
+
+module.exports = createLidStore();
+module.exports.createLidStore = createLidStore;
