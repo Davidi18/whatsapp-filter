@@ -19,6 +19,7 @@ A powerful Node.js application that filters WhatsApp messages from Evolution API
 - 🚀 **Fast**: Sub-5ms filtering decisions
 - 📱 **Responsive**: Works perfectly on mobile
 - 🔗 **RESTful API**: Full programmatic control
+- 🤖 **Agent MCP**: Remote Streamable HTTP tools for OpenClaw/Hermes, with separate agent keys and per-number read/send permissions ([setup](docs/mcp.md))
 - 📚 **Self-documenting**: Built-in API docs
 - 🤖 **Mention Detection**: Auto-detect @mentions & keywords → forward to OpenClaw for AI responses ([docs](MENTION_DETECTION.md))
 - 👥 **Group Support**: Filter and route group messages with type-based webhooks

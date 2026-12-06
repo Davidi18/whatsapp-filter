@@ -48,6 +48,10 @@ app.use(helmet({
   contentSecurityPolicy: false // For retro UI styling
 }));
 
+// Agent credentials and parsing are independent of the admin API. Mount before
+// general CORS/JSON middleware; retain the application's optional IP whitelist.
+app.use('/mcp', ipWhitelist, require('./handlers/mcpRoutes')({ accounts: baileysAccounts, workspaces }));
+
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
