@@ -703,3 +703,56 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 **Made with ❤️ and terminal nostalgia**
 
 > *"Because not every WhatsApp message deserves your attention"*
+
+## Two WhatsApp numbers and outgoing permissions
+
+With `BAILEYS_ENABLED=true`, the admin screen includes **WhatsApp Numbers & Sending**:
+
+- **Primary number** keeps the existing incoming filtering, webhook forwarding, group import, and connection monitoring. Its existing session stays in `config/baileys_auth`; no re-pairing is needed for this update.
+- **Second number** is an independent, manual outgoing account. Click **Connect**, then scan its own QR code or request a pairing code using that number. Incoming messages from this account are not forwarded through the primary filter.
+- **Allow app to send** controls application-initiated sending separately for each account. The second number starts with sending **off**. The primary starts **on** to preserve the existing sending API. Turning sending off does not disconnect WhatsApp or prevent messages sent using the phone itself.
+- Select **Send from**, enter one recipient with a country code, and write the message. The sender's connected phone number is displayed before sending. There is no automatic fallback to the other number and no bulk-send feature.
+- **Disconnect** retains the selected number's session. **Unlink** clears only that number's session and requires pairing again. The second number reconnects on server restart after Connect, unless explicitly disconnected/unlinked.
+
+Keep the entire `config/` volume persistent. The second session uses `config/baileys_auth_secondary`, its LID mappings use `config/lid-map-secondary.json`, and sending permissions/secondary auto-connect are stored atomically in `config/baileys-accounts.json`. If this settings file is corrupt or unreadable, startup fails rather than silently restoring permissive defaults. With Baileys disabled, the existing Evolution webhook workflow still works, but neither account can send via Baileys.
+
+### Authenticated account API
+
+All endpoints require the same admin Basic or Bearer authentication as the existing `/api` routes. Account IDs are exactly `primary` and `secondary`.
+
+| Method | Path | Purpose / JSON body |
+| --- | --- | --- |
+| GET | `/api/baileys/accounts` | Both connection states and sending permissions |
+| GET | `/api/baileys/accounts/:id/status` | Selected account status |
+| GET | `/api/baileys/accounts/:id/qrcode` | Selected account QR, when available |
+| PATCH | `/api/baileys/accounts/:id/settings` | `{ "sendingEnabled": true }` (strict boolean) |
+| POST | `/api/baileys/accounts/:id/connect` | Start or resume selected connection |
+| POST | `/api/baileys/accounts/:id/disconnect` | Disconnect, preserving session |
+| POST | `/api/baileys/accounts/:id/logout` | Unlink and clear selected session |
+| POST | `/api/baileys/accounts/:id/pairing-code` | `{ "phone": "15551234567" }` |
+| POST | `/api/baileys/accounts/:id/send` | `{ "to": "+15551234567", "message": "Hello" }` |
+
+Sending returns `403` when that account's switch is off, `409` when Baileys is disabled or that account is disconnected, and `400` for invalid content. A successful response identifies `accountId` and `messageId`; it is not a delivery/read receipt. Existing `/api/baileys/send` remains a **primary-only** alias and respects the primary switch. Existing primary connection endpoints remain supported. Send requests are not retried automatically; if the HTTP result is lost, check WhatsApp before retrying to avoid duplicates.
+
+Run `npm test` for local account isolation, persistence, permission, validation, and HTTP API checks. Tests use fake WhatsApp sockets and never send real messages. Live pairing and delivery must be verified separately with the intended numbers.
+
+### Duplicate prevention and pacing
+
+The admin UI supplies a unique `Idempotency-Key` header per send attempt. API clients should do the same and **reuse that key with the same content** if an HTTP response is lost. For 24 hours, a completed request returns its original message ID without another send. Different content with the same key returns `409 REQUEST_ID_CONFLICT`. Concurrent sends from the same account do not queue automatically.
+
+Send intent is persisted **before** contacting WhatsApp in `config/outbound-attempts.json`. If the process crashes mid-send or WhatsApp's response is ambiguous, replay returns `SEND_UNCERTAIN` instead of sending again. Check the phone before deliberately creating a new request. The journal stores content digests, timestamps, account IDs and WhatsApp message IDs, not message bodies or recipient numbers. Keep it with the auth/config volume. Deduplication is scoped to the supplied request key; identical content with a new key is a new request. Entries expire after 24 hours. The browser retains an unresolved request's digest/key across reloads in the same tab on HTTPS/localhost; on insecure HTTP it retains them only in memory.
+
+`OUTBOUND_MIN_INTERVAL_MS` sets a minimum interval between attempts per account (default **10000**, or 10 seconds). Requests during that interval receive `429` with `Retry-After`, and the UI displays a countdown. The guard allows up to 1000 journal entries per account per 24 hours to bound storage. These are application safeguards against accidents, **not WhatsApp-approved sending limits or a guarantee against restrictions**. Only message recipients expecting your messages, honor opt-outs, and consider the official WhatsApp Business Platform for business-critical operation.
+
+This deployment supports **one application process/replica** with one persistent config volume. Do not run overlapping replicas sharing the same WhatsApp sessions or journal. Multi-replica deployment requires a shared transactional store/lock and exclusive ownership of each WhatsApp connection.
+
+### Deploying this update
+
+1. Back up the existing persistent `/app/config` volume using the deployment platform. Preserve the primary account's current `baileys_auth` directory and all existing configuration.
+2. Build the Dockerfile from the reviewed commit. It uses Node 24, a locked `npm ci` install, and a slim runtime image; local credentials, config/data, Git metadata and node_modules are excluded from the build context. The container runs Node directly so shutdown signals reach the application.
+3. Keep the current config volume mount and secure admin/environment settings, set `BAILEYS_ENABLED=true`, and run one replica. Never replace a live volume with an empty directory. The supplied Compose file uses `./data:/app/config`; an existing platform deployment may use a different volume that must be retained.
+4. Check `/health`, admin login, the primary account status, and current incoming filtering. The image includes a health check; a healthy HTTP process does not prove WhatsApp is paired.
+5. Stop the old Green API connection for the secondary number before pairing it here. In **Second number**, click Connect and pair using that number's phone. Leave sending off until the displayed phone number is correct.
+6. Enable sending for the second number and manually send one message to an intended test recipient. Confirm reception on the destination phone. No live test messages are sent by the automated tests.
+
+For rollback, deploy the previous application image against the preserved volume. Never erase or copy an active session between running replicas. The new account settings and journal are additive; the primary session path is unchanged.

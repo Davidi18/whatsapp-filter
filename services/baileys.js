@@ -20,9 +20,13 @@ const path = require('path');
 const fs = require('fs').promises;
 const logger = require('../utils/logger');
 const mediaStore = require('./mediaStore');
-const lidStore = require('./lidStore');
 const pino = require('pino');
 
+// Each account owns its socket, credentials, retries, QR and LID mappings.
+function createBaileysService(options = {}) {
+const enabled = options.enabled || (() => process.env.BAILEYS_ENABLED === 'true');
+const lidStore = options.lidStore || require('./lidStore');
+const instance = options.instance || 'baileys-direct';
 // Service state
 let socket = null;
 let store = null;
@@ -32,7 +36,7 @@ let connectionStatus = 'disconnected';
 let phoneNumber = null;
 let retryCount = 0;
 const MAX_RETRIES = 5;
-const AUTH_DIR = path.join(__dirname, '..', 'config', 'baileys_auth');
+const AUTH_DIR = options.authDir || path.join(__dirname, '..', 'config', 'baileys_auth');
 
 // Every connect() bumps this. Events from an older socket are ignored so a
 // superseded socket can't schedule reconnects or overwrite the shared state.
@@ -271,6 +275,8 @@ async function doConnect() {
       logger.warn('Could not create in-memory store', { error: storeErr.message });
       store = null;
     }
+
+    if (generation !== socketGeneration || manualDisconnect) return false;
 
     // Create socket
     socket = makeWASocket({
@@ -845,7 +851,7 @@ async function handleIncomingMessage(msg) {
         senderPn: msg.key.senderPn || msg.senderPn || null
       },
       event: 'MESSAGES_UPSERT',
-      instance: 'baileys-direct',
+      instance,
       source: 'baileys'
     };
 
@@ -1088,7 +1094,7 @@ async function clearAuthState() {
  */
 function getStatus() {
   return {
-    enabled: process.env.BAILEYS_ENABLED === 'true',
+    enabled: enabled(),
     status: connectionStatus,
     phoneNumber,
     hasQRCode: !!qrCodeBase64,
@@ -1135,7 +1141,7 @@ function onConnectionChange(callback) {
  * Check if Baileys is enabled
  */
 function isEnabled() {
-  return process.env.BAILEYS_ENABLED === 'true';
+  return enabled();
 }
 
 /**
@@ -1170,7 +1176,7 @@ async function requestPairingCode(phone) {
   return code;
 }
 
-module.exports = {
+return {
   connect,
   disconnect,
   logout,
@@ -1188,3 +1194,8 @@ module.exports = {
   getSocket,
   clearAuthState
 };
+
+}
+
+module.exports = createBaileysService();
+module.exports.createBaileysService = createBaileysService;

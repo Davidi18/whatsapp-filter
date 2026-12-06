@@ -1358,6 +1358,7 @@
             padding: 6px 12px;
         }
     </style>
+    <link rel="stylesheet" href="/accounts.css">
 </head>
 <body>
     <!-- Login Screen -->
@@ -1387,7 +1388,7 @@
             <!-- Baileys QR Code Section (shown when Baileys mode and needs QR) -->
             <div class="section hidden" id="baileysSection">
                 <div class="section-header">
-                    <span>WHATSAPP CONNECTION</span>
+                    <span>PRIMARY WHATSAPP CONNECTION</span>
                     <span class="baileys-status" id="baileysStatusBadge">CHECKING</span>
                 </div>
                 <div class="section-content">
@@ -1416,6 +1417,30 @@
                             <button class="btn btn-small" onclick="logoutBaileys()" style="border-color: #ff4757; color: #ff4757;">LOGOUT</button>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <div class="section" id="whatsappAccountsSection">
+                <div class="section-header"><span>WHATSAPP NUMBERS &amp; SENDING</span></div>
+                <div class="section-content">
+                    <p class="accounts-help">The primary number handles incoming filters. The second number is for manual outgoing messages. Sending permissions are independent of connection status.</p>
+                    <p id="accountsLoadError" role="status" class="accounts-help"></p>
+                    <div id="whatsappAccountCards" class="account-grid"></div>
+                    <form id="accountSendForm" class="account-send-form">
+                        <h3>SEND ONE MESSAGE</h3>
+                        <label for="sendAccount">Send from</label>
+                        <select id="sendAccount" class="input-field">
+                            <option value="secondary" selected>Second number</option>
+                            <option value="primary">Primary number</option>
+                        </select>
+                        <p id="senderSummary" class="accounts-help" aria-live="polite">Loading sender status…</p>
+                        <label for="sendRecipient">Recipient (country code + number)</label>
+                        <input id="sendRecipient" class="input-field" type="tel" placeholder="+972501234567" autocomplete="off" required pattern="\+?[0-9]{7,15}">
+                        <label for="sendText">Message</label>
+                        <textarea id="sendText" class="input-field" rows="4" maxlength="10000" required></textarea>
+                        <button id="sendAccountButton" class="btn" type="submit" disabled>SEND MESSAGE</button>
+                        <p id="sendAccountResult" role="status" aria-live="polite"></p>
+                    </form>
                 </div>
             </div>
 
@@ -1761,6 +1786,7 @@
 
     <div class="toast" id="toast"></div>
 
+    <script src="/accounts.js"></script>
     <script>
         // ============ AUTHENTICATION ============
         const AUTH_TOKEN_KEY = 'filter_auth_token';
@@ -3604,6 +3630,7 @@
             loadRecentEvents();
             loadEventStats();
             loadBaileysStatus();
+            loadWhatsAppAccounts();
             loadTypeWebhooks();
             loadAlertsStatus();
             updateBrowserAlertsBtn();
@@ -3614,6 +3641,7 @@
                     loadSystemInfo();
                     loadRecentEvents();
                     loadBaileysStatus();
+                    loadWhatsAppAccounts();
                 }
             }, 5000));
 
