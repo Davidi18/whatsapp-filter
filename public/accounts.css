@@ -98,6 +98,7 @@
 .activity-details > summary > span { display: block; color: #b4cfc4; font: 11px/1.7 monospace; margin-top: 5px; }
 #activityLog { padding: 14px; }
 .number-workspace .input-group, .number-workspace .input-field { min-width: 0; max-width: 100%; }
+.number-workspace [data-env-setting] { overflow-wrap: anywhere; }
 .number-workspace select.input-field { padding-top: 0; padding-bottom: 0; line-height: 38px; }
 #savedChatSelect { display: block; width: 100%; min-width: 0; margin: 9px 0 14px; font: 13px/38px monospace; }
 #savedMessagesStatus { min-height: 24px; }

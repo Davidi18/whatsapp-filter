@@ -216,14 +216,18 @@ let app, browser, fixture;
     await page.locator('#mainTerminal').screenshot({ path: path.join(artifacts, 'primary-mobile.png') });
     for (const width of [320, 360, 390, 480, 700, 768, 1280]) {
         await page.setViewportSize({ width, height: 844 });
-        for (const view of ['archive', 'contacts', 'routing', 'send']) {
-            await page.locator(`#workspaceTab-${view}`).click();
-            assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${view} must fit at ${width}px`);
+        for (const account of ['primary', 'secondary']) {
+            await page.locator(`#accountTab-${account}`).click();
+            await page.locator('#workspaceData').waitFor({ state: 'visible' });
+            for (const view of ['archive', 'contacts', 'routing', 'send']) {
+                await page.locator(`#workspaceTab-${view}`).click();
+                assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${account} ${view} must fit at ${width}px`);
+            }
+            await page.locator('#workspaceTab-archive').click();
+            await page.locator('#activityDetails').evaluate(details => { details.open = true; });
+            assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Activity log must fit at ${width}px`);
+            await page.locator('#activityDetails').evaluate(details => { details.open = false; });
         }
-        await page.locator('#workspaceTab-archive').click();
-        await page.locator('#activityDetails').evaluate(details => { details.open = true; });
-        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Activity log must fit at ${width}px`);
-        await page.locator('#activityDetails').evaluate(details => { details.open = false; });
     }
     await page.locator('#accountTab-secondary').click();
     await page.locator('#workspaceData').waitFor({ state: 'visible' });
