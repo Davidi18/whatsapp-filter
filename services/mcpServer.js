@@ -107,9 +107,9 @@ function createMcpServer({ principal, accounts, workspaces, logger }) {
 
   const sendable = accountIds.filter(id => principal.accounts[id].includes('send'));
   if (sendable.length) {
-    register('whatsapp_send', 'Send one text message to one international phone number. Requires an enabled sending switch and a connected account. Reuse requestId with identical recipient/content on retries (24-hour retention); never automatically retry SEND_UNCERTAIN.', {
+    register('whatsapp_send', 'Send one text message to one recipient: an international phone number or a WhatsApp group ID (…@g.us, see whatsapp_contacts/whatsapp_conversations). Requires an enabled sending switch and a connected account. Reuse requestId with identical recipient/content on retries (24-hour retention); never automatically retry SEND_UNCERTAIN.', {
       accountId: z.enum(sendable),
-      to: z.string().regex(/^\+?[1-9]\d{6,14}$/).describe('Phone including country code, e.g. +972501234567; no groups or lists.'),
+      to: z.string().regex(/^(?:\+?[1-9]\d{6,14}|\d+(?:-\d+)?@g\.us)$/).describe('Phone including country code, e.g. +972501234567, or a group ID such as 120363123456789@g.us. One recipient; no lists.'),
       message: z.string().min(1).max(10000).refine(value => Boolean(value.trim()), 'Message cannot be blank'),
       requestId: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/).describe('Required unique ID for this intended message, e.g. a UUID. Reuse on retries.')
     }, 'send', async ({ accountId, to, message, requestId }) => {
