@@ -1,12 +1,11 @@
 const fs = require('fs').promises;
 const path = require('path');
-const logger = require('../utils/logger');
 
 function failure(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
-function createAccounts({ services, settingsPath = path.join(__dirname, '..', 'config', 'baileys-accounts.json'),
+function createAccounts({ services, secondaryMediaStore, settingsPath = path.join(__dirname, '..', 'config', 'baileys-accounts.json'),
   minIntervalMs = Number(process.env.OUTBOUND_MIN_INTERVAL_MS ?? 10000) } = {}) {
   const outbound = require('./outboundGuard').createOutboundGuard({
     filePath: path.join(path.dirname(settingsPath), 'outbound-attempts.json'), minIntervalMs
@@ -16,16 +15,13 @@ function createAccounts({ services, settingsPath = path.join(__dirname, '..', 'c
     services = {
       primary,
       secondary: primary.createBaileysService({
+        mediaStore: secondaryMediaStore,
         instance: 'baileys-secondary',
         authDir: path.join(__dirname, '..', 'config', 'baileys_auth_secondary'),
         lidStore: require('./lidStore').createLidStore(path.join(__dirname, '..', 'config', 'lid-map-secondary.json'))
       })
     };
-    // The secondary account is for manual outgoing messages. Do not bridge its
-    // messages/status into the primary account's filtering or connection state.
-    services.secondary.onConnectionChange(update => {
-      logger.info('Secondary WhatsApp connection changed', { accountId: 'secondary', status: update.status });
-    });
+    // Each service is bridged to its own receiving workspace by server.js.
   }
   const ids = ['primary', 'secondary'];
   let settings = {
@@ -74,7 +70,7 @@ function createAccounts({ services, settingsPath = path.join(__dirname, '..', 'c
   }
   function status(id) {
     return { ...service(id).getStatus(), id, label: id === 'primary' ? 'Primary number' : 'Second number',
-      sendingEnabled: settings[id].sendingEnabled, incomingEnabled: id === 'primary', minSendIntervalMs: outbound.minIntervalMs };
+      sendingEnabled: settings[id].sendingEnabled, incomingEnabled: true, minSendIntervalMs: outbound.minIntervalMs };
   }
   function serialize(id, operation) {
     service(id);

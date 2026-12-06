@@ -2,6 +2,7 @@
  * Input validation helpers
  */
 
+function createValidators(options = {}) {
 // Phone number validation
 // Accepts: international format with optional +, digits with optional formatting
 // Examples: +972547554964, 972-54-755-4964, +972-54-755-4964, 0547554964
@@ -133,7 +134,7 @@ function parseRemoteJid(remoteJid) {
   };
 }
 
-module.exports = {
+return {
   isValidPhone,
   isValidGroupId,
   isValidContactType,
@@ -148,3 +149,8 @@ module.exports = {
   DEFAULT_CONTACT_TYPES,
   DEFAULT_GROUP_TYPES
 };
+
+}
+
+module.exports = createValidators();
+module.exports.createValidators = createValidators;

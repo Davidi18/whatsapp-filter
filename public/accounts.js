@@ -6,6 +6,7 @@
     const cooldowns = new Map();
     const pendingRequests = new Map();
     const drafts = new Map();
+    const views = new Map();
     const form = document.getElementById('accountSendForm');
     let active = 'primary';
     let revision = 0;
@@ -29,7 +30,7 @@
         el(`accountPanel-${id}`).innerHTML = `
             <div class="account-profile" data-account="${id}">
                 <div class="profile-identity"><div><span class="workspace-eyebrow">${labels[id]}</span><h3 id="profilePhone-${id}">Loading number…</h3></div><span id="profileStatus-${id}" class="connection-pill">Checking</span></div>
-                <p class="profile-purpose">${id === 'primary' ? 'Incoming messages are filtered and forwarded from this number.' : 'Messages composed in this workspace use this number only.'}</p>
+                <p class="profile-purpose">Receives and saves messages from this number’s allowed contacts and groups.</p>
                 <label class="permission-control" for="sending-${id}"><span><strong id="permissionLabel-${id}">Checking sending permission</strong><small>Allow the app to send from this number</small></span><span class="switch-track"><input type="checkbox" role="switch" id="sending-${id}" aria-label="Allow app to send from ${labels[id].toLowerCase()}" disabled><span aria-hidden="true"></span></span></label>
                 <details class="account-connection" id="connectionDetails-${id}">
                     <summary>Connection settings <span aria-hidden="true">⌄</span></summary>
@@ -93,7 +94,7 @@
             el(`connectionDetails-${id}`).open = false;
         }
         el(`connectionDetails-${id}`).dataset.lastStatus = account?.status || '';
-        if (id === 'primary') el('importGroupsBtn').classList.toggle('hidden', !account?.enabled);
+        if (id === active) el('importGroupsBtn').classList.toggle('hidden', !account?.enabled);
     }
     function renderSender() {
         const account = state.get(active);
@@ -102,7 +103,11 @@
         el('sendAccountButton').disabled = !ready || sending || wait > 0 || busy.has(active);
         text('sendAccountButton', sending ? 'Sending…' : !fresh() ? 'Refresh status to send' : !account?.enabled ? 'Sending unavailable' : account.status !== 'connected' ? 'Connect to send' : !account.sendingEnabled ? 'Sending paused' : wait ? `Wait ${wait}s` : 'Send message');
         for (const id of ['sendRecipient', 'sendText']) el(id).disabled = sending;
-        document.querySelectorAll('[data-account-tab]').forEach(button => { button.disabled = sending; });
+        document.querySelectorAll('[data-account-tab]').forEach(button => { button.disabled = sending || workspaceMutationCount > 0; });
+        text('activeWorkspaceLabel', labels[active].toUpperCase());
+        text('activeWorkspacePhone', account ? phone(account) : 'Loading number…');
+        const connection = statusView(account);
+        text('activeWorkspaceStatus', connection.label); el('activeWorkspaceStatus').dataset.tone = connection.tone;
         text('composerAccountLabel', labels[active]);
         text('composerPhone', account ? phone(account) : 'Loading number…');
         text('composerPermission', !fresh() ? 'Checking' : account?.sendingEnabled ? 'Sending on' : 'Sending paused');
@@ -129,7 +134,8 @@
         text('messageCount', `${el('sendText').value.length.toLocaleString('en')} / 10,000`);
     }
     function selectAccount(id, save = true) {
-        if (!ids.includes(id) || sending) return;
+        if (!ids.includes(id) || sending || workspaceMutationCount > 0) return;
+        const changed = id !== active;
         if (save) updateDraft();
         active = id;
         el('sendAccount').value = id;
@@ -138,23 +144,25 @@
             const selected = button.dataset.accountTab === id;
             button.setAttribute('aria-selected', String(selected));
             button.tabIndex = selected ? 0 : -1;
-            el(`workspace-${button.dataset.accountTab}`).hidden = !selected;
+            el(`accountPanel-${button.dataset.accountTab}`).hidden = !selected;
         });
-        el(`composeHost-${id}`).appendChild(form);
+        el('numberWorkspace').setAttribute('aria-labelledby', `accountTab-${id}`);
+        selectView(views.get(id) || 'archive');
         const draft = drafts.get(id) || {};
         el('sendRecipient').value = draft.recipient || '';
         el('sendText').value = draft.message || '';
         showResult(draft.result || '', draft.resultTone || '');
-        if (id === 'primary' && (draft.message || draft.recipient)) el('primaryCompose').open = true;
         updateDraft();
+        ids.forEach(renderAccount);
         renderSender();
+        if (changed) activateAccountWorkspace();
     }
     function setupTabs(selector, choose) {
         const buttons = Array.from(document.querySelectorAll(selector));
         buttons.forEach((button, index) => {
             button.addEventListener('click', () => choose(button));
             button.addEventListener('keydown', event => {
-                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || sending) return;
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || sending || workspaceMutationCount > 0) return;
                 event.preventDefault();
                 const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
                 choose(buttons[next]); buttons[next].focus();
@@ -162,14 +170,22 @@
         });
     }
     setupTabs('[data-account-tab]', button => selectAccount(button.dataset.accountTab));
-    setupTabs('[data-primary-view]', button => {
-        document.querySelectorAll('[data-primary-view]').forEach(tab => {
-            const selected = tab === button;
+    function selectView(view) {
+        views.set(active, view);
+        el('connectionControls').hidden = view !== 'routing';
+        document.querySelectorAll('[data-workspace-view]').forEach(tab => {
+            const selected = tab.dataset.workspaceView === view;
             tab.setAttribute('aria-selected', String(selected)); tab.tabIndex = selected ? 0 : -1;
-            el(`primaryView-${tab.dataset.primaryView}`).hidden = !selected;
+            el(`workspaceView-${tab.dataset.workspaceView}`).hidden = !selected;
         });
+    }
+    window.selectWorkspaceView = selectView;
+    setupTabs('[data-workspace-view]', button => {
+        selectView(button.dataset.workspaceView);
+        if (button.dataset.workspaceView === 'archive') loadSavedMessages();
     });
-    el('goToPrimary').addEventListener('click', () => { selectAccount('primary'); el('accountTab-primary').focus(); });
+    window.getActiveWhatsAppAccount = () => active;
+    window.onWorkspaceBusyChanged = renderSender;
     for (const id of ['sendText', 'sendRecipient']) el(id).addEventListener('input', () => { showResult('', ''); updateDraft(); });
     el('senderSummary').innerHTML = '<span id="senderSummaryText"></span><button type="button" id="senderFixButton" hidden></button>';
     el('senderFixButton').addEventListener('click', () => {
@@ -297,7 +313,7 @@
         } finally { if (currentSession === session) { sending = false; updateDraft(); ids.forEach(renderAccount); renderSender(); } }
     });
     window.resetWhatsAppWorkspace = () => {
-        session++; revision++; state.clear(); busy.clear(); drafts.clear(); pendingRequests.clear(); cooldowns.clear();
+        session++; revision++; state.clear(); busy.clear(); drafts.clear(); views.clear(); pendingRequests.clear(); cooldowns.clear();
         lastFreshAt = 0; refreshFailed = false; sending = false;
         el('sendRecipient').value = ''; el('sendText').value = ''; showResult('', '');
         ids.forEach(id => { el(`accountPhone-${id}`).value = ''; el(`connectionDetails-${id}`).open = false; });

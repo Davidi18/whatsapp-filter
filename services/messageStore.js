@@ -7,7 +7,9 @@ const fs = require('fs').promises;
 const path = require('path');
 const logger = require('../utils/logger');
 
-const MESSAGES_FILE = path.join(__dirname, '..', 'config', 'messages.json');
+function createMessageStore(options = {}) {
+const MESSAGES_FILE = options.filePath || path.join(__dirname, '..', 'config', 'messages.json');
+const writeMessages = require('../utils/atomicJson').createJsonWriter(MESSAGES_FILE);
 const MAX_MESSAGES_PER_PHONE = parseInt(process.env.MAX_MESSAGES_PER_PHONE) || 100;
 const MAX_TOTAL_MESSAGES = parseInt(process.env.MAX_TOTAL_MESSAGES) || 5000;
 const SAVE_INTERVAL = 60 * 1000; // 1 minute
@@ -16,6 +18,7 @@ const SAVE_INTERVAL = 60 * 1000; // 1 minute
 let messageStore = {};
 let saveTimer = null;
 let isDirty = false;
+let revision = 0;
 
 /**
  * Load messages from file
@@ -24,13 +27,16 @@ async function load() {
   try {
     const data = await fs.readFile(MESSAGES_FILE, 'utf8');
     messageStore = JSON.parse(data);
+    if (!messageStore || Array.isArray(messageStore) || typeof messageStore !== 'object' || Object.values(messageStore).some(messages => !Array.isArray(messages))) {
+      throw new Error('Invalid message store format');
+    }
     logger.info('Message store loaded', {
       phones: Object.keys(messageStore).length,
       totalMessages: Object.values(messageStore).reduce((sum, msgs) => sum + msgs.length, 0)
     });
   } catch (error) {
     if (error.code !== 'ENOENT') {
-      logger.error('Failed to load message store', { error: error.message });
+      throw new Error(`Cannot load message store: ${error.message}`);
     }
     messageStore = {};
   }
@@ -43,11 +49,13 @@ async function save() {
   if (!isDirty) return;
 
   try {
-    await fs.writeFile(MESSAGES_FILE, JSON.stringify(messageStore, null, 2));
-    isDirty = false;
+    const savedRevision = revision;
+    await writeMessages(messageStore);
+    if (revision === savedRevision) isDirty = false;
     logger.debug('Message store saved');
   } catch (error) {
     logger.error('Failed to save message store', { error: error.message });
+    throw error;
   }
 }
 
@@ -82,6 +90,7 @@ function storeMessage(phone, message) {
   if (!messageStore[normalizedPhone]) {
     messageStore[normalizedPhone] = [];
   }
+  if (message.id && messageStore[normalizedPhone].some(saved => saved.id === message.id)) return false;
 
   // Add message at the beginning (newest first)
   messageStore[normalizedPhone].unshift({
@@ -110,6 +119,8 @@ function storeMessage(phone, message) {
   }
 
   isDirty = true;
+  revision++;
+  return true;
 }
 
 /**
@@ -148,6 +159,7 @@ function deleteMessages(phone) {
   const count = messageStore[normalizedPhone]?.length || 0;
   delete messageStore[normalizedPhone];
   isDirty = true;
+  revision++;
   return count;
 }
 
@@ -203,7 +215,11 @@ function getStats() {
   };
 }
 
-module.exports = {
+function isOurMessage(id) {
+  return Object.values(messageStore).some(messages => messages.some(message => message.id === id && message.fromMe));
+}
+
+return {
   load,
   save,
   startAutoSave,
@@ -212,5 +228,11 @@ module.exports = {
   getMessages,
   getPhones,
   deleteMessages,
-  getStats
+  getStats,
+  isOurMessage
 };
+
+}
+
+module.exports = createMessageStore();
+module.exports.createMessageStore = createMessageStore;

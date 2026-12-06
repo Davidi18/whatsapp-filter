@@ -3,11 +3,13 @@
  * Handles: CONNECTION_UPDATE, QRCODE_UPDATED, LOGOUT_INSTANCE, REMOVE_INSTANCE, APPLICATION_STARTUP
  */
 
-const alertService = require('../services/alerts');
-const connectionService = require('../services/connection');
-const statsService = require('../services/stats');
 const logger = require('../utils/logger');
 
+function createConnectionHandler(options = {}) {
+const statsService = options.statsService || require('../services/stats');
+const connectionService = options.connectionService || require('../services/connection');
+const alertService = options.alertService || require('../services/alerts');
+const env = options.env || process.env;
 /**
  * Handle CONNECTION_UPDATE - Connection status change
  */
@@ -157,7 +159,7 @@ async function handleLogout(payload, context) {
     title: 'WhatsApp Logged Out!',
     message: 'The WhatsApp session was logged out. Re-authentication required.',
     details: {
-      instance: data.instance || process.env.INSTANCE_NAME
+      instance: data.instance || env.INSTANCE_NAME
     },
     actions: [
       { label: 'View Dashboard', url: '/' },
@@ -188,7 +190,7 @@ async function handleRemove(payload, context) {
     title: 'Instance Removed!',
     message: 'The WhatsApp instance was removed from Evolution API.',
     details: {
-      instance: data.instance || process.env.INSTANCE_NAME
+      instance: data.instance || env.INSTANCE_NAME
     }
   });
 
@@ -211,10 +213,15 @@ async function handleStartup(payload, context) {
   return { action: 'logged' };
 }
 
-module.exports = {
+return {
   handleUpdate,
   handleQRCode,
   handleLogout,
   handleRemove,
   handleStartup
 };
+
+}
+
+module.exports = createConnectionHandler();
+module.exports.createConnectionHandler = createConnectionHandler;
