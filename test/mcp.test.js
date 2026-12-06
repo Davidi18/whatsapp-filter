@@ -157,7 +157,7 @@ test('MCP sending honors account switches, idempotency, cooldown, and input vali
   assert.equal(data(await call(client, 'whatsapp_send', message)).error.code, 'SENDING_DISABLED');
   await accounts.setSending('secondary', true);
   for (const invalid of [{ ...message, accountId: 'primary' }, { ...message, requestId: undefined },
-    { ...message, to: '120363123456789@g.us' }, { ...message, to: ['972501234567'] },
+    { ...message, to: 'not-a-group@g.us' }, { ...message, to: ['972501234567'] },
     { ...message, message: ' ' }, { ...message, message: 'x'.repeat(10001) }]) {
     assert.equal((await call(client, 'whatsapp_send', invalid)).isError, true);
   }
@@ -215,4 +215,14 @@ test('MCP endpoint applies its own request limit', async t => {
   const limited = await raw();
   assert.equal(limited.status, 429);
   assert.ok(Number(limited.headers.get('retry-after')) > 0);
+});
+
+test('MCP sending accepts one WhatsApp group ID as the recipient', async t => {
+  const { connect, accounts, services } = await fixture(t);
+  const client = await connect(writer);
+  await accounts.setSending('secondary', true);
+  const sent = data(await call(client, 'whatsapp_send', { ...message, to: '120363123456789@g.us', requestId: 'group-intent-1' }));
+  assert.equal(sent.messageId, 'secondary-sent-1');
+  assert.equal(services.secondary.sent.length, 1);
+  assert.equal(JSON.stringify(services.secondary.sent[0]).includes('120363123456789@g.us'), true);
 });
