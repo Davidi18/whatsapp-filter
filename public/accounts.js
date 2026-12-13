@@ -24,6 +24,10 @@
     const text = (id, value) => { if (el(id).textContent !== value) el(id).textContent = value; };
     const fresh = () => !refreshFailed && Date.now() - lastFreshAt < 20000;
     const phone = account => account?.phoneNumber ? '+' + account.phoneNumber.replace(/^\+/, '') : 'No number connected';
+    function matchesRoutingPhone(routing) {
+        const account = state.get(active);
+        return !account?.phoneNumber || phone(account) === '+' + routing.phone;
+    }
     const identity = id => `${labels[id]}${state.get(id)?.phoneNumber ? ' (' + phone(state.get(id)) + ')' : ''}`;
     const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -116,7 +120,7 @@
         text('activeWorkspacePhone', account ? phone(account) : 'Loading number…');
         renderAllowlistMatch();
         document.querySelectorAll('[data-workspace-owner]').forEach(node => {
-            const owner = account?.phoneNumber ? phone(account) : labels[active];
+            const owner = loadedRouting?.phone ? '+' + loadedRouting.phone : account?.phoneNumber ? phone(account) : labels[active];
             if (node.textContent !== owner) node.textContent = owner;
         });
         const connection = statusView(account);
@@ -201,6 +205,7 @@
         if (button.dataset.workspaceView === 'archive') loadSavedMessages();
     });
     window.getActiveWhatsAppAccount = () => active;
+    window.matchesRoutingPhone = matchesRoutingPhone;
     window.onWorkspaceBusyChanged = renderSender;
     for (const id of ['sendText', 'sendRecipient']) el(id).addEventListener('input', () => { showResult('', ''); updateDraft(); });
     el('senderSummary').innerHTML = '<span id="senderSummaryText"></span><button type="button" id="senderFixButton" hidden></button>';
@@ -230,6 +235,11 @@
             matchingAllowlists = data.matchingAllowlists || {};
             el('accountsLoadError').hidden = true;
             for (const account of data.accounts) if (ids.includes(account.id)) state.set(account.id, account);
+            const currentRevision = state.get(active)?.routingRevision;
+            if (loadedRouting && (!matchesRoutingPhone(loadedRouting) ||
+                (currentRevision && currentRevision !== loadedRouting.revision && !workspaceMutationCount))) {
+                activateAccountWorkspace();
+            }
             ids.forEach(renderAccount); renderSender();
             await Promise.all(ids.map(async id => {
                 const account = state.get(id);

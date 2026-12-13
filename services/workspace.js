@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const logger = require('../utils/logger');
 const { createJsonWriter } = require('../utils/atomicJson');
+const { createRoutingProfiles } = require('./routingProfiles');
 
 // Destination settings never inherit from the primary account. The existing
 // SECONDARY_WEBHOOK_URL is a mirror of the primary webhook, not another phone.
@@ -28,7 +29,17 @@ function createWorkspace({ accountId, baileysService, mediaStore,
   const alertService = useLegacyServices ? require('./alerts') : require('./alerts').createAlertService({ env, statsService });
   const webhookService = useLegacyServices ? require('./webhook') : require('./webhook').createWebhookService({ env, alertService });
   const validators = require('../utils/validators').createValidators();
-  const dependencies = { env, statsService, connectionService, alertService, webhookService, messageStore };
+  const configPath = path.join(directory, 'contacts.json');
+  const writeConfig = createJsonWriter(configPath);
+  const config = {
+    webhookUrl: env.WEBHOOK_URL,
+    allowedNumbers: [],
+    allowedGroups: [],
+    stats: { totalMessages: 0, filteredMessages: 0, allowedMessages: 0 }
+  };
+  const routing = createRoutingProfiles({ config, env, validators, webhookService, persist: saveConfig });
+  const dependencies = { env, statsService, connectionService, alertService, webhookService, messageStore,
+    getRoutingRevision: () => routing.describe().revision };
   const eventRouter = require('../handlers/index').createEventRouter({
     accountId,
     messageHandler: require('../handlers/messages').createMessageHandler(dependencies),
@@ -36,20 +47,9 @@ function createWorkspace({ accountId, baileysService, mediaStore,
     groupHandler: require('../handlers/groups').createGroupHandler(dependencies),
     genericHandler: require('../handlers/generic').createGenericHandler(dependencies)
   });
-  const baileysEvents = require('../handlers/baileysEvents').createBaileysEvents({ ...dependencies, eventRouter, baileysService });
-  const configPath = path.join(directory, 'contacts.json');
-  const writeConfig = createJsonWriter(configPath);
-// Configuration
-const config = {
-  webhookUrl: env.WEBHOOK_URL,
-  allowedNumbers: [],
-  allowedGroups: [],
-  stats: {
-    totalMessages: 0,
-    filteredMessages: 0,
-    allowedMessages: 0
-  }
-};
+  const baileysEvents = require('../handlers/baileysEvents').createBaileysEvents({
+    ...dependencies, eventRouter, baileysService, bindRouting: routing.bind
+  });
 
 // Load configuration
 async function loadConfig() {
@@ -58,20 +58,7 @@ async function loadConfig() {
     const data = await fs.readFile(configPath, 'utf8');
     const savedConfig = JSON.parse(data);
 
-    // Environment webhook takes precedence over saved config
-    const webhookUrl = env.WEBHOOK_URL || savedConfig.webhookUrl || '';
-
-    Object.assign(config, {
-      ...savedConfig,
-      webhookUrl,
-      typeWebhooks: savedConfig.typeWebhooks || {},
-      customContactTypes: savedConfig.customContactTypes || [],
-      customGroupTypes: savedConfig.customGroupTypes || []
-    });
-
-    // Initialize webhook service with the URL and type webhooks
-    webhookService.init(webhookUrl);
-    webhookService.setTypeWebhooks(config.typeWebhooks);
+    routing.load(savedConfig);
 
     // Alerts webhook: env takes precedence over saved config
     alertService.setWebhookConfig({
@@ -79,9 +66,6 @@ async function loadConfig() {
       token: savedConfig.alertsWebhookToken,
       format: savedConfig.alertsWebhookFormat
     });
-
-    // Set custom types in validators
-    validators.setCustomTypes(config.customContactTypes, config.customGroupTypes);
 
     // Import legacy stats
     if (savedConfig.stats) {
@@ -91,7 +75,7 @@ async function loadConfig() {
     logger.info('Configuration loaded', {
       contacts: config.allowedNumbers?.length || 0,
       groups: config.allowedGroups?.length || 0,
-      webhookConfigured: !!webhookUrl,
+      webhookConfigured: !!config.webhookUrl,
       typeWebhooks: Object.keys(config.typeWebhooks).length,
       customTypes: config.customContactTypes.length + config.customGroupTypes.length,
       webhookSource: env.WEBHOOK_URL ? 'env' : (savedConfig.webhookUrl ? 'config' : 'none')
@@ -102,11 +86,7 @@ async function loadConfig() {
     } else {
       logger.info('No existing config found, using defaults');
     }
-    config.webhookUrl = env.WEBHOOK_URL || '';
-    config.typeWebhooks = {};
-    config.customContactTypes = [];
-    config.customGroupTypes = [];
-    webhookService.init(config.webhookUrl);
+    routing.load({});
   }
 
   // Set config for event router
@@ -117,23 +97,11 @@ async function loadConfig() {
 async function saveConfig() {
   try {
 
-    // Ensure config directory exists
-    await fs.mkdir(path.dirname(configPath), { recursive: true });
-
-    // Save all configuration
+    // The atomic writer captures this snapshot synchronously and creates its directory.
     const configToSave = {
-      allowedNumbers: config.allowedNumbers,
-      allowedGroups: config.allowedGroups,
-      typeWebhooks: config.typeWebhooks || {},
-      customContactTypes: config.customContactTypes || [],
-      customGroupTypes: config.customGroupTypes || [],
+      ...routing.serialize(),
       stats: statsService.getLegacyStats()
     };
-
-    // Only save webhookUrl if it wasn't set via environment
-    if (!env.WEBHOOK_URL && config.webhookUrl) {
-      configToSave.webhookUrl = config.webhookUrl;
-    }
 
     // Same for the alerts webhook (persist only fields not locked by env)
     const alertsWebhook = alertService.getWebhookConfig();
@@ -173,7 +141,7 @@ async function saveConfig() {
     messageStore.stopAutoSave();
     await Promise.all([saveConfig(), statsService.save(), messageStore.save()]);
   }
-  return { accountId, env, config, validators, saveConfig, load, start, save,
+  return { accountId, env, config, routing, validators, saveConfig, load, start, save,
     statsService, messageStore, mediaStore, connectionService, alertService,
     webhookService, eventRouter, baileysService, baileysEvents };
 }

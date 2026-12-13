@@ -15,9 +15,15 @@ module.exports = function workspaceRoutes(workspace, baileysAccounts) {
   // Check before any read or mutation, including on legacy primary routes.
   router.use((req, res, next) => {
     res.set('X-WhatsApp-Account', accountId);
+    const { revision } = workspace.routing.describe();
+    res.set('X-Routing-Revision', revision);
     const expected = req.get('X-WhatsApp-Account');
     if (expected !== undefined && expected !== accountId) {
       return res.status(409).json({ error: 'Selected WhatsApp account does not match this endpoint' });
+    }
+    const expectedRevision = req.get('X-Routing-Revision');
+    if (workspace.routing.isChanging() || (expectedRevision && expectedRevision !== revision)) {
+      return res.status(409).json({ code: 'ROUTING_CHANGED', error: 'The active list changed. Reload before editing.' });
     }
     next();
   });
@@ -210,7 +216,12 @@ router.get('/baileys/groups', async (req, res) => {
   }
 
   try {
+    const revision = workspace.routing.describe().revision;
     const waGroups = await baileysService.fetchGroups();
+    if (revision !== workspace.routing.describe().revision) {
+      res.set('X-Routing-Revision', workspace.routing.describe().revision);
+      return res.status(409).json({ code: 'ROUTING_CHANGED', error: 'The active list changed' });
+    }
     const authorizedIds = new Set((config.allowedGroups || []).map(g => normalizeGroupId(g.groupId)));
 
     const groups = waGroups
@@ -235,6 +246,7 @@ router.get('/config', (req, res) => {
   const webhookHealth = webhookService.getHealth();
   res.json({
     accountId,
+    routing: workspace.routing.describe(),
     contacts: config.allowedNumbers || [],
     groups: config.allowedGroups || [],
     webhookUrl: config.webhookUrl || '',
@@ -249,10 +261,21 @@ router.get('/config', (req, res) => {
   });
 });
 
+router.post('/config/list', async (req, res) => {
+  try {
+    await workspace.routing.change(req.body?.action, req.body?.revision);
+    res.set('X-Routing-Revision', workspace.routing.describe().revision);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.status ? error.message : 'Could not save the list' });
+  }
+});
+
 // Export configuration as a downloadable backup
 router.get('/config/export', (req, res) => {
   const backup = {
     accountId,
+    ownerPhone: workspace.routing.describe().phone,
     exportedAt: new Date().toISOString(),
     version: VERSION,
     allowedNumbers: config.allowedNumbers || [],
@@ -529,18 +552,11 @@ router.post('/types', async (req, res) => {
 
     // Update validators
     validators.setCustomTypes(config.customContactTypes, config.customGroupTypes);
+    const savedTypes = { contactTypes: validators.getValidContactTypes(), groupTypes: validators.getValidGroupTypes() };
     await saveConfig();
 
-    logger.info('Custom types updated', {
-      contactTypes: config.customContactTypes,
-      groupTypes: config.customGroupTypes
-    });
-
-    res.json({
-      success: true,
-      contactTypes: validators.getValidContactTypes(),
-      groupTypes: validators.getValidGroupTypes()
-    });
+    logger.info('Custom types updated', { customContactTypes, customGroupTypes });
+    res.json({ success: true, ...savedTypes });
   } catch (error) {
     logger.error('Failed to update custom types', { error: error.message });
     res.status(500).json({ error: 'Failed to update custom types' });
@@ -779,9 +795,10 @@ router.put('/groups/:groupId', async (req, res) => {
       config.allowedGroups[groupIndex].type = type;
     }
 
+    const group = config.allowedGroups[groupIndex];
     eventRouter.setConfig(config);
     await saveConfig();
-    res.json({ success: true, group: config.allowedGroups[groupIndex] });
+    res.json({ success: true, group });
   } catch (error) {
     logger.error('Failed to update group', { error: error.message });
     res.status(500).json({ error: 'Failed to update group' });

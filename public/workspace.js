@@ -3,6 +3,7 @@
 let workspaceVersion = 0;
 let workspaceMutationCount = 0;
 let loadedWorkspaceId = null;
+let loadedRouting = null;
 let savedOffset = 0;
 let savedRequest = 0;
 const workspaceMedia = new Map();
@@ -19,9 +20,10 @@ function setWorkspaceMutation(delta) {
     window.onWorkspaceBusyChanged?.();
 }
 function resetAccountData() {
-    workspaceVersion++; savedRequest++; loadedWorkspaceId = null;
+    workspaceVersion++; savedRequest++; loadedWorkspaceId = null; loadedRouting = null;
     workspaceElement('workspaceData').disabled = true;
     workspaceElement('workspaceData').hidden = true;
+    workspaceElement('separateListButton').hidden = true;
     workspaceElement('savedChatSelect').replaceChildren();
     workspaceElement('savedMessagesList').replaceChildren();
     workspaceElement('savedCountBadge').textContent = '0';
@@ -75,6 +77,32 @@ async function activateAccountWorkspace() {
     // replace edits made while its response was in flight.
     await Promise.allSettled([loadSystemInfo(), loadRecentEvents(), loadEventStats(), loadAlertsStatus(), loadSavedMessages()]);
 }
+async function changeForwardingList() {
+    if (!loadedRouting || loadedWorkspaceId !== selectedWorkspace() || workspaceMutationCount) return;
+    const { revision, phone, hasPrevious } = loadedRouting;
+    const label = workspaceElement('activeWorkspaceLabel').textContent;
+    const owner = phone ? `${label} (+${phone})` : `${label} (${workspaceElement('activeWorkspacePhone').textContent})`;
+    const action = hasPrevious ? 'restore' : 'separate';
+    const title = hasPrevious ? 'Restore the previous forwarding list' : 'Start an empty forwarding list';
+    const details = `Your current ${contacts.length} contacts, ${groups.length} groups, custom types and saved webhooks will be kept for undo. Environment settings, messages and the other account stay unchanged.`;
+    if (!confirm(`${title} for ${owner}?\n\n${details}`)) return;
+    try {
+        const response = await authFetch('/api/config/list', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action, revision })
+        });
+        if (!response.ok) throw new Error('Could not update this list');
+        const refresh = activateAccountWorkspace();
+        const version = workspaceVersion;
+        await refresh;
+        if (version !== workspaceVersion || !loadedWorkspaceId) return;
+        showToast(hasPrevious ? 'PREVIOUS LIST RESTORED' : 'SEPARATE LIST READY');
+        loadWhatsAppAccounts();
+    } catch (error) {
+        if (!error.workspaceChanged) showToast('COULD NOT UPDATE LIST. REFRESH AND TRY AGAIN.', 'error');
+    }
+}
+
 async function loadSavedMessages(silent = false) {
     if (!loadedWorkspaceId || loadedWorkspaceId !== selectedWorkspace()) return;
     const version = workspaceVersion;

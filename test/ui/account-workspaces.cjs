@@ -24,6 +24,7 @@ let app, browser, fixture;
         const directory = path.join(fixture, 'config', ...(account === 'primary' ? [] : ['accounts', account]));
         await fs.mkdir(directory, { recursive: true });
         await fs.writeFile(path.join(directory, 'contacts.json'), JSON.stringify({
+            routingProfiles: { phone: account === 'primary' ? '15551234567' : '15557654321' },
             allowedNumbers: [{ phone: '15559876543', name: account + ' contact', type: 'PERSONAL' }],
             allowedGroups: [{ groupId: '120363000000000000', name: account + ' group', type: 'GENERAL' }],
             typeWebhooks: { GENERAL: 'https://example.invalid/' + account + '/groups' },
@@ -111,7 +112,11 @@ let app, browser, fixture;
         const [id, action] = new URL(route.request().url()).pathname.split('/').filter(Boolean).slice(3);
         let body = { accounts: Object.values(accounts) };
         if (!id && statusFails) return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Status temporarily unavailable"}' });
-        if (!id) body.matchingAllowlists = (await (await route.fetch()).json()).matchingAllowlists;
+        if (!id) {
+            const actual = await (await route.fetch()).json();
+            body.matchingAllowlists = actual.matchingAllowlists;
+            body.accounts = body.accounts.map(item => ({ ...item, routingRevision: actual.accounts.find(a => a.id === item.id).routingRevision }));
+        }
         if (id) {
             const account = accounts[id], data = route.request().postDataJSON();
             if (action === 'settings') { account.sendingEnabled = data.sendingEnabled; body = account; }
@@ -378,6 +383,8 @@ async function checkRoutingIsolation(page, base) {
         await click(button);
         const response = await saved;
         assert.equal(response.request().headers()['x-whatsapp-account'], 'secondary');
+        assert(response.request().headers()['x-routing-revision']);
+        assert.equal(response.headers()['x-routing-revision'], response.request().headers()['x-routing-revision']);
         assert.equal(response.headers()['x-whatsapp-account'], 'secondary');
         assert(response.ok());
     };
@@ -412,6 +419,20 @@ async function checkRoutingIsolation(page, base) {
     assert(await page.locator('#saveWebhookButton').isDisabled());
     for (const id of ['contactsList', 'groupsList', 'typeWebhooksList']) assert.equal(await page.locator('#' + id).textContent(), '');
     assert.equal(await page.locator('#webhookUrlInput').inputValue(), '');
+    // The slot alone is insufficient when a different phone was linked to it.
+    await page.route('**/api/accounts/primary/config', async route => {
+        const response = await route.fetch();
+        const body = await response.json();
+        body.routing.phone = '15557654321';
+        await route.fulfill({ response, json: body });
+    }, { times: 1 });
+    const mismatched = page.waitForResponse(base + '/api/accounts/primary/config');
+    await click('#workspaceDataNotice button');
+    await mismatched;
+    await page.waitForFunction(() => document.getElementById('workspaceDataNoticeText').textContent.includes('Could not load'));
+    assert(await page.locator('#workspaceData').isHidden());
+    assert.equal(await page.locator('#contactsList').textContent(), '');
+    assert.equal(await page.locator('#groupsList').textContent(), '');
     await click('#workspaceDataNotice button');
     await page.locator('#workspaceData').waitFor({ state: 'visible' });
     await assertLists('primary', '+15551234567');
@@ -440,6 +461,26 @@ async function checkRoutingIsolation(page, base) {
     await assertLists('secondary', '+15557654321');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('#mainTerminal').screenshot({ path: path.join(artifacts, 'account-contacts-mobile.png') });
+    await click('#separateListButton');
+    await page.waitForFunction(() => document.getElementById('separateListButton').textContent === 'Restore previous list' &&
+        !document.getElementById('workspaceData').hidden);
+    assert.equal(await page.locator('#contactsList .contact-item').count(), 0);
+    assert.equal(await page.locator('#groupsList .contact-item').count(), 0);
+    assert.equal(await page.locator('#webhookUrlInput').inputValue(), '');
+    assert.equal(await page.locator('#typeWebhook_GENERAL').inputValue(), '');
+    assert.equal(await page.locator('#typeWebhook_SECONDARY_ONLY').count(), 0);
+    await switchTo('primary');
+    assert.equal(await page.locator('#contactsList .contact-name').textContent(), 'primary contact');
+    assert.equal(await page.locator('#groupsList .contact-name').textContent(), 'primary group');
+    assert.equal(await page.locator('#typeWebhook_GENERAL').inputValue(), 'https://example.invalid/primary/groups');
+    await switchTo('secondary');
+    assert.equal(await page.locator('#contactsList .contact-item').count(), 0);
+    await click('#separateListButton');
+    await page.waitForFunction(() => document.getElementById('contactsList').textContent.includes('secondary contact') &&
+        !document.getElementById('workspaceData').hidden);
+    assert.equal(await page.locator('#groupsList .contact-name').textContent(), 'secondary group');
+    assert.equal(await page.locator('#webhookUrlInput').inputValue(), target);
+    assert.equal(await page.locator('#typeWebhook_GENERAL').inputValue(), target + '/groups');
     await page.setViewportSize({ width: 1440, height: 1100 });
     console.log('PASS: contacts, groups and webhooks stay with the selected number through writes, delayed loads and mismatched responses.');
 }

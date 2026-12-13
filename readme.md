@@ -720,7 +720,19 @@ The sending switch starts **off** for the second number and preserves the existi
 
 Switching numbers in **Contacts & groups** or **Settings** keeps that panel open. The dashboard clears the previous data immediately and verifies the selected account before showing the new lists or enabling changes. The number appears beside each list and above the forwarding settings. Click the contact/group counts there to review the selected allowlist. If both accounts have the same nonempty set of contact numbers or group IDs, the dashboard says so. Each account still has its own names, types and webhook destinations. Personal and business contact types can be used on either number.
 
-The dashboard sends `X-WhatsApp-Account` on workspace requests. A mismatch with the account in the route returns HTTP 409 before reading or saving data. The response header and `/config` response's `accountId` identify the serving account. Existing API clients may omit the request header. Preserve the response header through any reverse proxy.
+### If a number shows the wrong forwarding list
+
+**Contacts & groups** shows the saved forwarding allowlist. It does not sync the phone's address book. **Import from WhatsApp** lists groups available to the selected connection.
+
+Starting with v2.4.2, each slot remembers separate contacts, groups, custom types and dashboard-configured forwarding webhooks for each phone linked to it. Pairing a different phone starts a new list. Pairing a returning phone in the same slot brings back its own list. Older files have no owner, so the first connection after upgrading keeps the existing configuration.
+
+1. Check the phone number above the list. If the other account needs a copy, use **Settings → Backup & Restore → Export config**, then import the file in that account and verify its destinations. Exports include the active list, custom types and type webhooks. The default webhook must be set separately.
+2. Select the number that needs an empty list. In **Contacts & groups**, choose **Start separate list** and confirm the phone number. This saves the previous list and its dashboard-configured forwarding webhooks for recovery.
+3. Add the intended contacts and groups, then set the forwarding webhook in **Settings**. **Restore previous list** swaps the two lists and their saved forwarding settings, even after a restart.
+
+Both actions leave the other account, message archives, alerts and environment settings unchanged. Check any locked `WEBHOOK_URL`, `SECONDARY_WEBHOOK_URL` or `SECONDARY_ACCOUNT_WEBHOOK_URL` before adding entries. Those settings belong to the slot.
+
+The dashboard sends `X-WhatsApp-Account` and, once loaded, `X-Routing-Revision` on workspace requests. A mismatched account or outdated list revision returns HTTP 409. The response headers and `/config` fields `accountId` and `routing` identify the serving account and active list. Existing API clients may omit the request headers. Preserve both response headers through any reverse proxy.
 
 **Disconnect** keeps the selected session. **Unlink** removes only that session and requires pairing again. Unlinking does not delete its saved messages or settings. Existing linked numbers do not need to be paired again for this update.
 

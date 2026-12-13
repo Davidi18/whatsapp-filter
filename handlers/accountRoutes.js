@@ -22,7 +22,10 @@ function accountRoutes(accounts, workspaces = []) {
     }
   };
   router.get('/', handle(async (req, res) => res.json({
-    accounts: accounts.list(),
+    accounts: accounts.list().map(account => {
+      const workspace = workspaces.find(item => item.accountId === account.id);
+      return { ...account, routingRevision: workspace?.routing.describe().revision };
+    }),
     matchingAllowlists: {
       contacts: sameMembers(first?.allowedNumbers, second?.allowedNumbers, item => normalizePhone(String(item?.phone || ''))),
       groups: sameMembers(first?.allowedGroups, second?.allowedGroups, item => normalizeGroupId(String(item?.groupId || '')))
