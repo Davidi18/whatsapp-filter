@@ -1358,7 +1358,7 @@
             padding: 6px 12px;
         }
     </style>
-    <link rel="stylesheet" href="/accounts.css">
+    <link rel="stylesheet" href="/accounts.css?v=2.4.1">
 </head>
 <body>
     <!-- Login Screen -->
@@ -1379,7 +1379,7 @@
         <div class="header">
             <span>&gt; FILTER CONTROL SYSTEM</span>
             <div class="header-right">
-                <span class="version-badge" id="versionBadge">v2.4.0</span>
+                <span class="version-badge" id="versionBadge">v2.4.1</span>
                 <button class="logout-btn" onclick="handleLogout()">LOGOUT</button>
             </div>
         </div>
@@ -1418,7 +1418,8 @@
                         <div id="accountPanel-secondary" hidden></div>
                     </div>
                     <div id="workspaceDataNotice" class="account-notice" role="status" hidden><span id="workspaceDataNoticeText"></span><button type="button" onclick="activateAccountWorkspace()">Retry</button></div>
-                    <fieldset id="workspaceData" disabled>
+                    <fieldset id="workspaceData" disabled hidden>
+                    <p class="allowlist-match" id="allowlistMatch" hidden></p>
                     <div id="workspaceView-contacts" role="tabpanel" aria-labelledby="workspaceTab-contacts" hidden>
             <div class="section">
                 <div class="section-header">+ ADD NEW CONTACT</div>
@@ -1461,7 +1462,7 @@
             <div class="section">
                 <div class="section-header section-toggle" onclick="toggleSection(this)">
                     <span><span class="toggle-icon">▼</span> AUTHORIZED CONTACTS</span>
-                    <span id="contactCount" style="font-size: 10px; opacity: 0.7;">0</span>
+                    <span class="list-owner"><span data-workspace-owner></span><span id="contactCount">0</span></span>
                 </div>
                 <div class="section-content">
                     <input type="text" class="input-field" id="contactSearchInput" placeholder="Search contacts..." oninput="renderContacts(this.value)" style="margin-bottom: 15px; width: 100%;">
@@ -1515,7 +1516,7 @@
             <div class="section">
                 <div class="section-header section-toggle" onclick="toggleSection(this)">
                     <span><span class="toggle-icon">▼</span> AUTHORIZED GROUPS</span>
-                    <span id="groupCount" style="font-size: 10px; opacity: 0.7;">0</span>
+                    <span class="list-owner"><span data-workspace-owner></span><span id="groupCount">0</span></span>
                 </div>
                 <div class="section-content">
                     <input type="text" class="input-field" id="groupSearchInput" placeholder="Search groups..." oninput="renderGroups(this.value)" style="margin-bottom: 15px; width: 100%;">
@@ -1531,7 +1532,10 @@
 
                     </div>
                     <div id="workspaceView-routing" role="tabpanel" aria-labelledby="workspaceTab-routing" hidden>
-                        <div class="section-label">FORWARDING &amp; ALERTS</div>
+                        <div class="routing-scope">
+                            <div>FORWARDING &amp; ALERTS <strong data-workspace-owner></strong></div>
+                            <button type="button" onclick="selectWorkspaceView('contacts')" id="routingAllowlist"></button>
+                        </div>
             <!-- Webhook Configuration -->
             <div class="section collapsed" id="webhookSection">
                 <div class="section-header section-toggle" onclick="toggleSection(this)">
@@ -1540,7 +1544,7 @@
                 </div>
                 <div class="section-content">
                     <div id="webhookEnvWarning" class="hidden" style="background: rgba(255,165,0,0.1); border: 1px solid rgba(255,165,0,0.3); border-radius: 4px; padding: 10px; margin-bottom: 15px; font-size: 11px; color: #ffa500;">
-                        Webhook URL is set via environment variable and cannot be changed from UI
+                        This number’s default webhook is managed by <span data-env-setting="WEBHOOK_URL">WEBHOOK_URL</span>.
                     </div>
                     <div class="add-form form-webhook">
                         <div class="input-group">
@@ -1553,7 +1557,7 @@
                             >
                         </div>
                         <div class="input-group no-label">
-                            <button class="btn" onclick="saveWebhookUrl()">SAVE</button>
+                            <button class="btn" id="saveWebhookButton" onclick="saveWebhookUrl()">SAVE</button>
                         </div>
                         <div class="input-group no-label">
                             <button class="btn" onclick="testWebhook()">TEST</button>
@@ -1570,7 +1574,7 @@
                 </div>
                 <div class="section-content">
                     <div style="background: rgba(0,255,159,0.05); border: 1px solid rgba(0,255,159,0.2); border-radius: 4px; padding: 10px; margin-bottom: 15px; font-size: 11px; opacity: 0.8;">
-                        Configure different webhook URLs for different contact/group types. If not set, the default webhook will be used.
+                        These types apply only to <strong data-workspace-owner></strong>. Contacts and groups without a type webhook use this number’s default webhook.
                     </div>
                     <div id="typeWebhooksList" class="contact-list">
                         <!-- Populated by JS -->
@@ -1802,8 +1806,8 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-    <script src="/workspace.js"></script>
-    <script src="/accounts.js"></script>
+    <script src="/workspace.js?v=2.4.1"></script>
+    <script src="/accounts.js?v=2.4.1"></script>
     <script>
         // ============ AUTHENTICATION ============
         const AUTH_TOKEN_KEY = 'filter_auth_token';
@@ -1820,22 +1824,41 @@
             localStorage.removeItem(AUTH_TOKEN_KEY);
         }
 
+        window.addEventListener('storage', event => {
+            if ((event.key === AUTH_TOKEN_KEY || event.key === null) && !getAuthToken()) showLoginScreen();
+        });
+
         // Authenticated fetch wrapper
         async function authFetch(url, options = {}) {
             const token = getAuthToken();
             if (!token) throw new Error('Not authenticated');
-            const scoped = url.startsWith('/api/') && !url.startsWith('/api/baileys/accounts') && !url.startsWith('/api/accounts/');
+            const scoped = url.startsWith('/api/') && !url.startsWith('/api/baileys/accounts');
             const version = workspaceVersion;
             const mutation = scoped && options.method && options.method !== 'GET';
-            if (scoped) url = workspaceApiUrl(url);
+            const accountId = scoped ? selectedWorkspace() : null;
+            const headers = { ...options.headers, Authorization: `Bearer ${token}` };
+            if (scoped) {
+                if (!accountId || (mutation && loadedWorkspaceId !== accountId)) {
+                    throw new Error('This number’s settings have not loaded');
+                }
+                url = `/api/accounts/${accountId}${url.slice('/api'.length)}`;
+                headers['X-WhatsApp-Account'] = accountId;
+            }
             if (mutation) setWorkspaceMutation(1);
             try {
-                const response = await fetch(url, { ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` } });
+                const response = await fetch(url, { ...options, headers, cache: 'no-store' });
                 if (response.status === 401) { clearAuthToken(); showLoginScreen(); throw new Error('Session expired'); }
                 // Read the complete response before releasing mutation controls.
                 const bytes = await response.arrayBuffer();
-                const check = () => { if (scoped && version !== workspaceVersion) throw Object.assign(new Error('Workspace changed'), { workspaceChanged: true }); };
+                const check = () => {
+                    if (scoped && (version !== workspaceVersion || selectedWorkspace() !== accountId)) {
+                        throw Object.assign(new Error('Workspace changed'), { workspaceChanged: true });
+                    }
+                };
                 check();
+                if (scoped && response.ok && response.headers.get('X-WhatsApp-Account') !== accountId) {
+                    throw new Error('Could not verify the account for this response');
+                }
                 const buffered = new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers });
                 for (const method of ['json', 'text', 'blob']) {
                     const read = buffered[method].bind(buffered);
@@ -2334,7 +2357,7 @@
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = `whatsapp-filter-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                a.download = `whatsapp-filter-${selectedWorkspace()}-backup-${new Date().toISOString().slice(0, 10)}.json`;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
@@ -2364,6 +2387,8 @@
             if (version !== workspaceVersion) return;
             const replace = document.getElementById('importReplaceMode')?.checked;
             const identity = document.getElementById('activeWorkspaceLabel').textContent + ' (' + document.getElementById('activeWorkspacePhone').textContent + ')';
+            if (backup?.accountId && backup.accountId !== selectedWorkspace() &&
+                !confirm(`This backup belongs to another number. Import its contacts, groups and routing into ${identity}?`)) return;
             if (replace && !confirm(`Replace contacts, groups and routing for ${identity} with this backup?`)) {
                 return;
             }
@@ -2507,7 +2532,7 @@
                 const statusText = isConfigured ? '●' : '○';
 
                 return `
-                    <div class="contact-item" style="grid-template-columns: 100px 1fr auto auto; gap: 10px;">
+                    <div class="contact-item webhook-row">
                         <div class="contact-type" style="display: flex; align-items: center; gap: 8px;">
                             <span style="color: ${statusColor}; font-size: 10px;">${statusText}</span>
                             ${escapeHtml(type)}
@@ -2616,6 +2641,7 @@
                 const response = await authFetch('/api/config');
                 if (response.ok) {
                     const data = await response.json();
+                    if (data.accountId !== selectedWorkspace()) throw new Error('Wrong account configuration');
                     contacts = data.contacts || [];
                     groups = data.groups || [];
                     stats = data.stats || stats;
@@ -2647,6 +2673,7 @@
                     if (webhookUrlInput) {
                         webhookUrlInput.value = data.webhookUrl || '';
                         webhookUrlInput.disabled = data.webhookFromEnv;
+                        document.getElementById('saveWebhookButton').disabled = data.webhookFromEnv;
                     }
 
                     // Show/hide env warning
@@ -2660,7 +2687,7 @@
 
                     // Update webhook status badge in config section
                     if (webhookStatusBadge) {
-                        if (data.webhookConfigured) {
+                        if (data.webhookUrl) {
                             webhookStatusBadge.textContent = data.webhookFromEnv ? 'ENV' : 'CONFIGURED';
                             webhookStatusBadge.className = 'baileys-status connected';
                         } else {
@@ -3084,7 +3111,7 @@
                     throw new Error(error.error || 'Save failed');
                 }
             } catch (error) {
-                if (error.workspaceChanged) return;
+                if (error.workspaceChanged) throw error;
                 console.error('Failed to save contacts:', error);
                 showToast('SAVE FAILED', 'error');
                 throw error;
@@ -3108,7 +3135,13 @@
             return input.replace(/[<>\"'&]/g, '');
         }
 
+        function renderAllowlistCount() {
+            const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+            document.getElementById('routingAllowlist').textContent = `${count(contacts.length, 'contact')} · ${count(groups.length, 'group')} →`;
+        }
+
         function renderContacts(searchTerm = '') {
+            renderAllowlistCount();
             const list = document.getElementById('contactsList');
             const countEl = document.getElementById('contactCount');
 
@@ -3267,6 +3300,7 @@
         }
 
         function renderGroups(searchTerm = '') {
+            renderAllowlistCount();
             const list = document.getElementById('groupsList');
             const countEl = document.getElementById('groupCount');
 
@@ -3525,7 +3559,7 @@
     <div class="event-modal-overlay" id="waGroupsModal" onclick="closeWaGroupsModal(event)">
         <div class="event-modal" onclick="event.stopPropagation()">
             <div class="event-modal-header">
-                <span>IMPORT GROUPS FROM WHATSAPP</span>
+                <span>IMPORT GROUPS FROM WHATSAPP <strong data-workspace-owner></strong></span>
                 <button class="event-modal-close" onclick="closeWaGroupsModal()">&times;</button>
             </div>
             <div class="event-modal-body">

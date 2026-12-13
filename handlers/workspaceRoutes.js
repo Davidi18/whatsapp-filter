@@ -10,6 +10,18 @@ module.exports = function workspaceRoutes(workspace, baileysAccounts) {
   const VERSION = require('../package.json').version;
   const startedAt = new Date().toISOString();
   const router = express.Router();
+
+  // Dashboard requests identify the selected tab independently of the path.
+  // Check before any read or mutation, including on legacy primary routes.
+  router.use((req, res, next) => {
+    res.set('X-WhatsApp-Account', accountId);
+    const expected = req.get('X-WhatsApp-Account');
+    if (expected !== undefined && expected !== accountId) {
+      return res.status(409).json({ error: 'Selected WhatsApp account does not match this endpoint' });
+    }
+    next();
+  });
+
 router.get('/health', (req, res) => {
   const stats = statsService.getStats();
   const connection = connectionService.getState();
@@ -222,6 +234,7 @@ router.get('/config', (req, res) => {
   // Validators belong to the selected workspace.
   const webhookHealth = webhookService.getHealth();
   res.json({
+    accountId,
     contacts: config.allowedNumbers || [],
     groups: config.allowedGroups || [],
     webhookUrl: config.webhookUrl || '',

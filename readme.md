@@ -716,7 +716,11 @@ The original green terminal design is retained. Choose **Primary number** or **S
 
 With `BAILEYS_ENABLED=true`, both numbers receive, filter and save messages using their own allowlists. The second number starts with an empty allowlist: add its contacts/groups to begin saving their messages. **Sending paused does not pause receiving or saving.** Incoming messages are saved before webhook forwarding, and a webhook is optional. Existing saved conversations remain available when a number is disconnected. This update does not import earlier Green API history or fetch a complete WhatsApp archive.
 
-The sending switch starts **off** for the second number and preserves the existing primary setting. There is no bulk send or automatic fallback to another sender. Account switching is locked while sending or saving settings; stale responses from the previous account cannot update the new workspace. Sending is also blocked if connection status is unavailable or over 20 seconds old.
+The sending switch starts **off** for the second number and preserves the existing primary setting. There is no bulk send or automatic fallback to another sender. Account switching is locked while sending or saving settings. Sending is also blocked if connection status is unavailable or over 20 seconds old.
+
+Switching numbers in **Contacts & groups** or **Settings** keeps that panel open. The dashboard clears the previous data immediately and verifies the selected account before showing the new lists or enabling changes. The number appears beside each list and above the forwarding settings. Click the contact/group counts there to review the selected allowlist. If both accounts have the same nonempty set of contact numbers or group IDs, the dashboard says so. Each account still has its own names, types and webhook destinations. Personal and business contact types can be used on either number.
+
+The dashboard sends `X-WhatsApp-Account` on workspace requests. A mismatch with the account in the route returns HTTP 409 before reading or saving data. The response header and `/config` response's `accountId` identify the serving account. Existing API clients may omit the request header. Preserve the response header through any reverse proxy.
 
 **Disconnect** keeps the selected session. **Unlink** removes only that session and requires pairing again. Unlinking does not delete its saved messages or settings. Existing linked numbers do not need to be paired again for this update.
 

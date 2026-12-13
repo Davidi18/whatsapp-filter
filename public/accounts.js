@@ -15,6 +15,7 @@
     let loading = false;
     let lastFreshAt = 0;
     let refreshFailed = false;
+    let matchingAllowlists = {};
     try {
         const saved = sessionStorage.getItem('active-whatsapp-account');
         if (ids.includes(saved)) active = saved;
@@ -96,6 +97,13 @@
         el(`connectionDetails-${id}`).dataset.lastStatus = account?.status || '';
         if (id === active) el('importGroupsBtn').classList.toggle('hidden', !account?.enabled);
     }
+    function renderAllowlistMatch() {
+        const { contacts, groups } = matchingAllowlists;
+        const notice = el('allowlistMatch');
+        notice.hidden = !fresh() || !(contacts || groups) || !['contacts', 'routing'].includes(views.get(active));
+        const lists = [contacts && 'contact numbers', groups && 'group IDs'].filter(Boolean).join(' and ');
+        text('allowlistMatch', notice.hidden ? '' : `Both accounts have the same saved ${lists}. Changes here apply only to ${identity(active)}.`);
+    }
     function renderSender() {
         const account = state.get(active);
         const wait = Math.max(0, Math.ceil(((cooldowns.get(active) || 0) - Date.now()) / 1000));
@@ -106,6 +114,11 @@
         document.querySelectorAll('[data-account-tab]').forEach(button => { button.disabled = sending || workspaceMutationCount > 0; });
         text('activeWorkspaceLabel', labels[active].toUpperCase());
         text('activeWorkspacePhone', account ? phone(account) : 'Loading number…');
+        renderAllowlistMatch();
+        document.querySelectorAll('[data-workspace-owner]').forEach(node => {
+            const owner = account?.phoneNumber ? phone(account) : labels[active];
+            if (node.textContent !== owner) node.textContent = owner;
+        });
         const connection = statusView(account);
         text('activeWorkspaceStatus', connection.label); el('activeWorkspaceStatus').dataset.tone = connection.tone;
         text('composerAccountLabel', labels[active]);
@@ -136,6 +149,7 @@
     function selectAccount(id, save = true) {
         if (!ids.includes(id) || sending || workspaceMutationCount > 0) return;
         const changed = id !== active;
+        const previousView = views.get(active);
         if (save) updateDraft();
         active = id;
         el('sendAccount').value = id;
@@ -147,7 +161,9 @@
             el(`accountPanel-${button.dataset.accountTab}`).hidden = !selected;
         });
         el('numberWorkspace').setAttribute('aria-labelledby', `accountTab-${id}`);
-        selectView(views.get(id) || 'archive');
+        if (changed && save) activateAccountWorkspace();
+        // Keep the same list or settings panel visible when comparing numbers.
+        selectView(save && ['contacts', 'routing'].includes(previousView) ? previousView : views.get(id) || 'archive');
         const draft = drafts.get(id) || {};
         el('sendRecipient').value = draft.recipient || '';
         el('sendText').value = draft.message || '';
@@ -155,7 +171,6 @@
         updateDraft();
         ids.forEach(renderAccount);
         renderSender();
-        if (changed) activateAccountWorkspace();
     }
     function setupTabs(selector, choose) {
         const buttons = Array.from(document.querySelectorAll(selector));
@@ -172,6 +187,7 @@
     setupTabs('[data-account-tab]', button => selectAccount(button.dataset.accountTab));
     function selectView(view) {
         views.set(active, view);
+        renderAllowlistMatch();
         el('connectionControls').hidden = view !== 'routing';
         document.querySelectorAll('[data-workspace-view]').forEach(tab => {
             const selected = tab.dataset.workspaceView === view;
@@ -211,6 +227,7 @@
             if (version !== revision) return;
             if (!ids.every(id => data.accounts?.some(account => account.id === id))) throw new Error('Incomplete account status');
             lastFreshAt = Date.now(); refreshFailed = false;
+            matchingAllowlists = data.matchingAllowlists || {};
             el('accountsLoadError').hidden = true;
             for (const account of data.accounts) if (ids.includes(account.id)) state.set(account.id, account);
             ids.forEach(renderAccount); renderSender();
@@ -314,7 +331,7 @@
     });
     window.resetWhatsAppWorkspace = () => {
         session++; revision++; state.clear(); busy.clear(); drafts.clear(); views.clear(); pendingRequests.clear(); cooldowns.clear();
-        lastFreshAt = 0; refreshFailed = false; sending = false;
+        lastFreshAt = 0; refreshFailed = false; sending = false; matchingAllowlists = {};
         el('sendRecipient').value = ''; el('sendText').value = ''; showResult('', '');
         ids.forEach(id => { el(`accountPhone-${id}`).value = ''; el(`connectionDetails-${id}`).open = false; });
         selectAccount('primary', false); ids.forEach(renderAccount);

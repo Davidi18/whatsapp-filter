@@ -1,8 +1,19 @@
 const express = require('express');
+const { normalizePhone, normalizeGroupId } = require('../utils/validators');
+
+// Compare just the identifiers. Names, types and destinations are independent
+// even when both accounts intentionally allow the same people or groups.
+function sameMembers(left, right, key) {
+  if (!left?.length || !right?.length) return false;
+  const a = new Set(left.map(key));
+  const b = new Set(right.map(key));
+  return !a.has('') && a.size === b.size && [...a].every(value => b.has(value));
+}
 
 // Mounted behind the existing /api authentication middleware.
-function accountRoutes(accounts) {
+function accountRoutes(accounts, workspaces = []) {
   const router = express.Router();
+  const [first, second] = workspaces.map(workspace => workspace.config);
   const handle = fn => async (req, res) => {
     try { await fn(req, res); }
     catch (error) {
@@ -10,7 +21,13 @@ function accountRoutes(accounts) {
       res.status(error.status || 500).json({ error: error.message, code: error.code, retryAfterSeconds: error.retryAfterSeconds });
     }
   };
-  router.get('/', handle(async (req, res) => res.json({ accounts: accounts.list() })));
+  router.get('/', handle(async (req, res) => res.json({
+    accounts: accounts.list(),
+    matchingAllowlists: {
+      contacts: sameMembers(first?.allowedNumbers, second?.allowedNumbers, item => normalizePhone(String(item?.phone || ''))),
+      groups: sameMembers(first?.allowedGroups, second?.allowedGroups, item => normalizeGroupId(String(item?.groupId || '')))
+    }
+  })));
   router.get('/:id/status', handle(async (req, res) => res.json(accounts.status(req.params.id))));
   router.get('/:id/qrcode', handle(async (req, res) => res.json(accounts.service(req.params.id).getQRCode())));
   router.patch('/:id/settings', handle(async (req, res) => {

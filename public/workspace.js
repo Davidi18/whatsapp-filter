@@ -2,23 +2,24 @@
 // render into a different number's tools, and writes lock account switching.
 let workspaceVersion = 0;
 let workspaceMutationCount = 0;
-let workspaceReady = false;
+let loadedWorkspaceId = null;
 let savedOffset = 0;
 let savedRequest = 0;
 const workspaceMedia = new Map();
 const workspaceObjectUrls = new Set();
 const workspaceElement = id => document.getElementById(id);
-const selectedWorkspace = () => window.getActiveWhatsAppAccount?.() || 'primary';
-function workspaceApiUrl(url) {
-    return `/api/accounts/${selectedWorkspace()}${url.replace(/^\/api/, '')}`;
+function selectedWorkspace() {
+    const id = window.getActiveWhatsAppAccount?.();
+    const tab = document.querySelector('[data-account-tab][aria-selected="true"]');
+    return (id === 'primary' || id === 'secondary') && tab?.dataset.accountTab === id ? id : null;
 }
 function setWorkspaceMutation(delta) {
     workspaceMutationCount = Math.max(0, workspaceMutationCount + delta);
-    workspaceElement('workspaceData').disabled = !workspaceReady || workspaceMutationCount > 0;
+    workspaceElement('workspaceData').disabled = !loadedWorkspaceId || loadedWorkspaceId !== selectedWorkspace() || workspaceMutationCount > 0;
     window.onWorkspaceBusyChanged?.();
 }
 function resetAccountData() {
-    workspaceVersion++; savedRequest++; workspaceReady = false;
+    workspaceVersion++; savedRequest++; loadedWorkspaceId = null;
     workspaceElement('workspaceData').disabled = true;
     workspaceElement('workspaceData').hidden = true;
     workspaceElement('savedChatSelect').replaceChildren();
@@ -29,10 +30,18 @@ function resetAccountData() {
     workspaceMedia.clear();
     for (const url of workspaceObjectUrls) URL.revokeObjectURL(url);
     workspaceObjectUrls.clear();
-    if (typeof contacts !== 'undefined') { contacts = []; groups = []; typeWebhooks = {}; allEvents = []; waGroups = []; }
-    for (const id of ['contactsList', 'groupsList', 'eventsList', 'eventStatsGrid', 'typeWebhooksList', 'alertChannelsList']) workspaceElement(id)?.replaceChildren();
+    contacts = []; groups = []; typeWebhooks = {}; allEvents = []; waGroups = [];
+    availableTypes = { contact: [], group: [] };
+    for (const id of ['contactsList', 'groupsList', 'eventsList', 'eventStatsGrid', 'typeWebhooksList', 'alertChannelsList',
+        'typeInput', 'groupTypeSelect', 'waGroupsBody', 'contactCount', 'groupCount', 'routingAllowlist', 'typeWebhooksCount', 'alertsSentCount',
+        'alertsWebhookEnvUrl', 'alertsWebhookEnvToken', 'alertsWebhookEnvFormat']) workspaceElement(id)?.replaceChildren();
+    workspaceElement('alertsWebhookEnvView').classList.add('hidden');
+    workspaceElement('alertsWebhookForm').classList.add('hidden');
+    workspaceElement('alertsFormatSelect').value = 'generic';
+    workspaceElement('importReplaceMode').checked = false;
+    workspaceElement('toast').classList.remove('show');
     document.querySelectorAll('.event-modal-overlay.active').forEach(modal => modal.classList.remove('active'));
-    for (const id of ['phoneInput', 'nameInput', 'groupIdInput', 'groupNameInput', 'alertsWebhookInput', 'alertsTokenInput', 'webhookUrlInput', 'contactSearchInput', 'groupSearchInput', 'eventSearchInput', 'importFileInput']) {
+    for (const id of ['phoneInput', 'nameInput', 'groupIdInput', 'groupNameInput', 'alertsWebhookInput', 'alertsTokenInput', 'webhookUrlInput', 'contactSearchInput', 'groupSearchInput', 'waGroupSearchInput', 'eventSearchInput', 'importFileInput']) {
         const input = workspaceElement(id); if (input) { input.value = ''; delete input.dataset.dirty; input.blur(); }
     }
     for (const id of ['messagesForwarded', 'messagesFiltered', 'totalContacts', 'totalGroups', 'uptime', 'webhookStatus']) workspaceElement(id).textContent = '—';
@@ -41,26 +50,33 @@ function resetAccountData() {
     document.querySelectorAll('.filter-tab').forEach(tab => tab.classList.toggle('active', tab.dataset.filter === 'all'));
 }
 async function activateAccountWorkspace() {
-    if (typeof getAuthToken !== 'function' || !getAuthToken()) return;
     resetAccountData();
+    if (!getAuthToken()) { showLoginScreen(); return; }
     const version = workspaceVersion;
-    document.querySelectorAll('[data-env-setting]').forEach(element => { element.textContent = (selectedWorkspace() === 'secondary' ? 'SECONDARY_ACCOUNT_' : '') + element.dataset.envSetting; });
+    const accountId = selectedWorkspace();
     workspaceElement('workspaceDataNotice').hidden = false;
+    if (!accountId) {
+        workspaceElement('workspaceDataNoticeText').textContent = 'Could not verify which number is selected. Reload this page.';
+        return;
+    }
+    document.querySelectorAll('[data-env-setting]').forEach(element => { element.textContent = (accountId === 'secondary' ? 'SECONDARY_ACCOUNT_' : '') + element.dataset.envSetting; });
     workspaceElement('workspaceDataNoticeText').textContent = 'Loading this number’s messages and settings…';
     const ready = await loadConfig();
     if (version !== workspaceVersion) return;
-    if (!ready) {
+    if (!ready || accountId !== selectedWorkspace()) {
         workspaceElement('workspaceDataNoticeText').textContent = 'Could not load this number’s settings. Retry to continue.';
         return;
     }
-    workspaceReady = true;
+    loadedWorkspaceId = accountId;
     workspaceElement('workspaceData').disabled = workspaceMutationCount > 0;
     workspaceElement('workspaceData').hidden = false;
     workspaceElement('workspaceDataNotice').hidden = true;
-    await Promise.allSettled([loadSystemInfo(), loadRecentEvents(), loadEventStats(), loadTypeWebhooks(), loadAlertsStatus(), loadSavedMessages()]);
+    // /config already includes the type webhooks. A second request could
+    // replace edits made while its response was in flight.
+    await Promise.allSettled([loadSystemInfo(), loadRecentEvents(), loadEventStats(), loadAlertsStatus(), loadSavedMessages()]);
 }
 async function loadSavedMessages(silent = false) {
-    if (!workspaceReady) return;
+    if (!loadedWorkspaceId || loadedWorkspaceId !== selectedWorkspace()) return;
     const version = workspaceVersion;
     try {
         const responses = await Promise.all([authFetch('/api/messages/phones'), authFetch('/api/messages/stats')]);

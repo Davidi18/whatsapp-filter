@@ -120,6 +120,38 @@ test('scoped APIs isolate config, history, routing, backup, deletion and media; 
   assert.equal(await media.text(), 'scoped'); assert.equal(media.headers.get('cache-control'), 'private, no-store');
 });
 
+test('a mismatched dashboard account cannot read or overwrite another account via scoped or legacy URLs', async t => {
+  const { primary, secondary } = await fixture(t);
+  const app = express();
+  app.use(express.json());
+  app.use('/api/accounts/primary', routes(primary, {}));
+  app.use('/api/accounts/secondary', routes(secondary, {}));
+  app.use('/api', routes(primary, {}));
+  const base = await listen(t, app);
+  for (const [path, workspace] of [['/api', primary], ['/api/accounts/primary', primary], ['/api/accounts/secondary', secondary]]) {
+    const { accountId } = workspace;
+    const otherId = accountId === 'primary' ? 'secondary' : 'primary';
+    const correct = await fetch(base + path + '/config', { headers: { 'X-WhatsApp-Account': accountId } });
+    assert.equal(correct.headers.get('X-WhatsApp-Account'), accountId);
+    assert.equal((await correct.json()).accountId, accountId);
+    for (const [endpoint, body] of [
+      ['/config'], ['/baileys/groups'], ['/contacts', { contacts: [contact] }],
+      ['/groups/add', { groupId: '120363000000000000', type: 'GENERAL', name: 'Group' }],
+      ['/webhook', { url: 'https://example.invalid/wrong' }],
+      ['/webhooks/types', { typeWebhooks: { GENERAL: 'https://example.invalid/wrong' } }]
+    ]) {
+      const response = await fetch(base + path + endpoint, { method: body ? 'POST' : 'GET',
+        headers: { 'X-WhatsApp-Account': otherId, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      assert.equal(response.status, 409, path + endpoint);
+      assert.equal(response.headers.get('X-WhatsApp-Account'), accountId);
+    }
+    assert.deepEqual(workspace.config.allowedNumbers, []);
+    assert.deepEqual(workspace.config.allowedGroups, []);
+    assert.equal(workspace.webhookService.getUrl(), '');
+    assert.deepEqual(workspace.webhookService.getTypeWebhooks(), {});
+  }
+});
+
 test('each number forwards only to its own webhook with an explicit account identity', async t => {
   const { primary, secondary } = await fixture(t);
   const received = [];
