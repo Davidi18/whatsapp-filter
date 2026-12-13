@@ -34,6 +34,13 @@
 .workspace-connection-link { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; background: none; border: 0; color: #b4cfc4; font: 10px/1.7 monospace; cursor: pointer; }
 .workspace-connection-link > span:last-child { text-decoration: underline; text-underline-offset: 3px; }
 .section-label { font-size: 10px; letter-spacing: 1px; margin: 22px 0 12px; }
+.list-owner, .routing-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 12px/1.6 monospace; letter-spacing: 0; }
+.allowlist-match { font: 12px/1.65 monospace; color: #c5ded4; border-left: 3px solid #00d9ff; background: #00d9ff0a; margin-bottom: 16px; padding: 10px 12px; overflow-wrap: anywhere; }
+.list-owner > :last-child { min-width: 24px; padding: 1px 6px; text-align: center; background: #00ff9f1a; border-radius: 3px; }
+[data-workspace-owner] { display: inline-block; font: 13px/1.6 monospace; color: #e0fff4; letter-spacing: 0; overflow-wrap: anywhere; }
+.routing-scope { margin: 22px 0 12px; justify-content: space-between; }
+.routing-scope > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font: 10px/1.6 'Orbitron', monospace; letter-spacing: 1px; }
+.routing-scope button { background: none; border: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; font: inherit; cursor: pointer; }
 .account-profile { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; padding: 17px; border: 1px solid rgba(0,255,159,.3); border-radius: 5px; background: rgba(0,0,0,.15); margin-bottom: 22px; }
 .profile-identity { grid-column: 1; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
 .profile-identity h3 { font: 16px/1.6 monospace; color: #e0fff4; margin-top: 4px; }
@@ -99,6 +106,10 @@
 #activityLog { padding: 14px; }
 .number-workspace .input-group, .number-workspace .input-field { min-width: 0; max-width: 100%; }
 .number-workspace [data-env-setting] { overflow-wrap: anywhere; }
+.number-workspace .contact-number, .number-workspace .contact-name { overflow-wrap: anywhere; }
+.number-workspace .contact-type-select { max-width: 100%; }
+.number-workspace .webhook-row { grid-template-columns: minmax(90px, auto) minmax(0, 1fr) auto auto; gap: 10px; }
+.number-workspace .webhook-row .contact-type { overflow-wrap: anywhere; }
 .number-workspace select.input-field { padding-top: 0; padding-bottom: 0; line-height: 38px; }
 #savedChatSelect { display: block; width: 100%; min-width: 0; margin: 9px 0 14px; font: 13px/38px monospace; }
 #savedMessagesStatus { min-height: 24px; }
@@ -114,6 +125,9 @@
 .account-workspace button:focus-visible, .account-workspace summary:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 @media (max-width: 800px) {
     .number-workspace .add-form, .number-workspace .add-form.form-group, .number-workspace .add-form.form-webhook { grid-template-columns: minmax(0, 1fr); }
+    .number-workspace .contact-item.group-item { grid-template-columns: minmax(0, 1fr); }
+    .number-workspace .webhook-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .webhook-row .contact-type, .webhook-row .input-field { grid-column: 1 / -1; }
 }
 @media (max-width: 650px) {
     body { padding: 10px; }
@@ -122,13 +136,15 @@
     .number-workspace .add-form, .number-workspace .add-form.form-group { grid-template-columns: minmax(0, 1fr); }
     .number-workspace .input-group, .number-workspace .input-field { min-width: 0; }
     .number-workspace .section-header { flex-wrap: wrap; gap: 10px; }
-    #importGroupsBtn { white-space: normal; }
+    #importGroupsBtn { white-space: normal; height: auto; min-height: 42px; }
+    .wa-group-item { grid-template-columns: minmax(0, 1fr) auto; }
+    .wa-group-info { grid-column: 1 / -1; }
     .account-tabs { gap: 10px; }
     .account-tab { padding: 12px; gap: 10px; }
     .account-tab[aria-selected=true] { padding: 11px; }
     .account-tab-icon { display: none; }
     .account-tab-copy strong { font-size: 10px; line-height: 1.7; }
-    .account-tab-phone { font-size: 13px; }
+    .account-tab-phone { font-size: clamp(11px, 3.4vw, 13px); }
     .workspace-intro h1 { font-size: 10px; }
     .workspace-intro > p { display: none; }
     .account-tab-meta { width: 100%; margin: 0; }

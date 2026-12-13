@@ -164,7 +164,7 @@ app.use(['/api', '/health', '/auth'], (req, res, next) => {
 // Apply authentication and IP whitelist to admin routes
 app.use('/api', authMiddleware);
 app.use('/', ipWhitelist);
-app.use('/api/baileys/accounts', require('./handlers/accountRoutes')(baileysAccounts));
+app.use('/api/baileys/accounts', require('./handlers/accountRoutes')(baileysAccounts, workspaces));
 
 // ============ AUTH ENDPOINTS (PUBLIC) ============
 
