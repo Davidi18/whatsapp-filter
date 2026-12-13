@@ -36,6 +36,9 @@
 .section-label { font-size: 10px; letter-spacing: 1px; margin: 22px 0 12px; }
 .list-owner, .routing-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 12px/1.6 monospace; letter-spacing: 0; }
 .allowlist-match { font: 12px/1.65 monospace; color: #c5ded4; border-left: 3px solid #00d9ff; background: #00d9ff0a; margin-bottom: 16px; padding: 10px 12px; overflow-wrap: anywhere; }
+.list-tools { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin: 0 0 18px; font: 13px/1.6 monospace; }
+.list-tools p { color: #b4cfc4; font-size: 12px; margin-top: 4px; }
+.list-tools .btn { white-space: normal; min-height: 40px; height: auto; }
 .list-owner > :last-child { min-width: 24px; padding: 1px 6px; text-align: center; background: #00ff9f1a; border-radius: 3px; }
 [data-workspace-owner] { display: inline-block; font: 13px/1.6 monospace; color: #e0fff4; letter-spacing: 0; overflow-wrap: anywhere; }
 .routing-scope { margin: 22px 0 12px; justify-content: space-between; }

@@ -1358,7 +1358,7 @@
             padding: 6px 12px;
         }
     </style>
-    <link rel="stylesheet" href="/accounts.css?v=2.4.1">
+    <link rel="stylesheet" href="/accounts.css?v=2.4.2">
 </head>
 <body>
     <!-- Login Screen -->
@@ -1379,7 +1379,7 @@
         <div class="header">
             <span>&gt; FILTER CONTROL SYSTEM</span>
             <div class="header-right">
-                <span class="version-badge" id="versionBadge">v2.4.1</span>
+                <span class="version-badge" id="versionBadge">v2.4.2</span>
                 <button class="logout-btn" onclick="handleLogout()">LOGOUT</button>
             </div>
         </div>
@@ -1421,6 +1421,12 @@
                     <fieldset id="workspaceData" disabled hidden>
                     <p class="allowlist-match" id="allowlistMatch" hidden></p>
                     <div id="workspaceView-contacts" role="tabpanel" aria-labelledby="workspaceTab-contacts" hidden>
+            <div class="list-tools">
+                <div><strong>Forwarding list for <span data-workspace-owner></span></strong>
+                    <p id="forwardingListHelp"></p>
+                </div>
+                <button type="button" id="separateListButton" class="btn btn-small" onclick="changeForwardingList()" hidden>Start separate list</button>
+            </div>
             <div class="section">
                 <div class="section-header">+ ADD NEW CONTACT</div>
                 <div class="section-content">
@@ -1806,8 +1812,8 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-    <script src="/workspace.js?v=2.4.1"></script>
-    <script src="/accounts.js?v=2.4.1"></script>
+    <script src="/workspace.js?v=2.4.2"></script>
+    <script src="/accounts.js?v=2.4.2"></script>
     <script>
         // ============ AUTHENTICATION ============
         const AUTH_TOKEN_KEY = 'filter_auth_token';
@@ -1843,6 +1849,7 @@
                 }
                 url = `/api/accounts/${accountId}${url.slice('/api'.length)}`;
                 headers['X-WhatsApp-Account'] = accountId;
+                if (loadedRouting) headers['X-Routing-Revision'] = loadedRouting.revision;
             }
             if (mutation) setWorkspaceMutation(1);
             try {
@@ -1856,6 +1863,11 @@
                     }
                 };
                 check();
+                if (scoped && response.status === 409 && headers['X-Routing-Revision'] &&
+                    response.headers.get('X-Routing-Revision') !== headers['X-Routing-Revision']) {
+                    activateAccountWorkspace();
+                    throw Object.assign(new Error('Routing changed'), { workspaceChanged: true });
+                }
                 if (scoped && response.ok && response.headers.get('X-WhatsApp-Account') !== accountId) {
                     throw new Error('Could not verify the account for this response');
                 }
@@ -2387,7 +2399,8 @@
             if (version !== workspaceVersion) return;
             const replace = document.getElementById('importReplaceMode')?.checked;
             const identity = document.getElementById('activeWorkspaceLabel').textContent + ' (' + document.getElementById('activeWorkspacePhone').textContent + ')';
-            if (backup?.accountId && backup.accountId !== selectedWorkspace() &&
+            if (((backup?.accountId && backup.accountId !== selectedWorkspace()) ||
+                 (backup?.ownerPhone && backup.ownerPhone !== loadedRouting?.phone)) &&
                 !confirm(`This backup belongs to another number. Import its contacts, groups and routing into ${identity}?`)) return;
             if (replace && !confirm(`Replace contacts, groups and routing for ${identity} with this backup?`)) {
                 return;
@@ -2641,7 +2654,10 @@
                 const response = await authFetch('/api/config');
                 if (response.ok) {
                     const data = await response.json();
-                    if (data.accountId !== selectedWorkspace()) throw new Error('Wrong account configuration');
+                    if (data.accountId !== selectedWorkspace() || !data.routing?.revision || !matchesRoutingPhone(data.routing) ||
+                        data.routing.revision !== response.headers.get('X-Routing-Revision')) throw new Error('Wrong account configuration');
+                    loadedRouting = data.routing;
+                    window.onWorkspaceBusyChanged();
                     contacts = data.contacts || [];
                     groups = data.groups || [];
                     stats = data.stats || stats;
@@ -3138,6 +3154,13 @@
         function renderAllowlistCount() {
             const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
             document.getElementById('routingAllowlist').textContent = `${count(contacts.length, 'contact')} · ${count(groups.length, 'group')} →`;
+            const button = document.getElementById('separateListButton');
+            button.hidden = !loadedRouting || !(contacts.length || groups.length || loadedRouting.hasPrevious);
+            button.textContent = loadedRouting?.hasPrevious ? 'Restore previous list' : 'Start separate list';
+            document.getElementById('forwardingListHelp').textContent = loadedRouting?.hasPrevious
+                ? 'This number has a separate list. Restoring swaps the two lists and their saved webhooks.'
+                : button.hidden ? 'Add contacts or import groups to save and forward their messages.'
+                : 'If these entries belong to another number, start a separate list. You can restore this one later.';
         }
 
         function renderContacts(searchTerm = '') {

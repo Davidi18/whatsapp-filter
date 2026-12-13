@@ -122,6 +122,7 @@ test('real Baileys event bridges save both accounts and download media into thei
     await workspace.baileysService.connect();
   }
   for (let i = 0; i < sockets.length; i++) {
+    if (i === 1) sockets[i].user.id = '15551234562@s.whatsapp.net';
     await emit(sockets[i], 'messages.upsert', { type: i ? 'append' : 'notify', messages: [{
       key: { id: 'same-message-id', remoteJid: '15559876543@s.whatsapp.net', fromMe: false },
       message: { imageMessage: { caption: workspaces[i].accountId + ' image', mimetype: 'image/png' } },
@@ -130,6 +131,7 @@ test('real Baileys event bridges save both accounts and download media into thei
   }
   for (let i = 0; i < workspaces.length; i++) {
     const workspace = workspaces[i], other = workspaces[1 - i];
+    assert.equal(workspace.routing.describe().phone, '1555123456' + (i + 1), 'Pre-open sync selects the socket owner');
     const saved = workspace.messageStore.getMessages('15559876543').messages[0];
     assert.equal(saved.body, workspace.accountId + ' image'); assert(saved.mediaId);
     assert.equal(other.mediaStore.getMedia(saved.mediaId), null);

@@ -517,7 +517,7 @@ async function doConnect() {
         qrCodeBase64 = null;
 
         // Get phone number from socket
-        phoneNumber = socket.user?.id?.split(':')[0] || socket.user?.id?.split('@')[0];
+        phoneNumber = mySocket.user?.id?.split(/[:@]/)[0];
 
         logger.info('Baileys connected', { phoneNumber });
 
@@ -541,6 +541,7 @@ async function doConnect() {
 
     // Handle incoming messages
     socket.ev.on('messages.upsert', async ({ messages, type }) => {
+      if (generation !== socketGeneration) return;
       // Handle both 'notify' (real-time) and 'append' (sync/reconnect) messages
       // Skip 'prepend' as those are old historical messages
       if (type !== 'notify' && type !== 'append') return;
@@ -550,7 +551,7 @@ async function doConnect() {
         if (isJidBroadcast(msg.key.remoteJid)) continue;
 
         // Process message
-        await handleIncomingMessage(msg);
+        await handleIncomingMessage(msg, generation, mySocket.user?.id?.split(/[:@]/)[0] || null);
       }
     });
 
@@ -599,7 +600,8 @@ async function doConnect() {
 /**
  * Handle incoming message and convert to Evolution API format
  */
-async function handleIncomingMessage(msg) {
+async function handleIncomingMessage(msg, generation, ownerPhone) {
+  if (generation !== socketGeneration) return;
   if (!onMessageCallback) return;
 
   try {
@@ -856,7 +858,7 @@ async function handleIncomingMessage(msg) {
     };
 
     // Call the message callback
-    await onMessageCallback(evolutionPayload);
+    if (generation === socketGeneration) await onMessageCallback(evolutionPayload, ownerPhone);
   } catch (error) {
     logger.error('Failed to process incoming message', { error: error.message });
   }

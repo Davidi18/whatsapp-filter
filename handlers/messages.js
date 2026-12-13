@@ -216,6 +216,7 @@ function extractMessageContent(data) {
  * Handle MESSAGES_UPSERT - New incoming message
  */
 async function handleUpsert(payload, context) {
+  const routingRevision = options.getRoutingRevision?.();
   statsService.increment('MESSAGES_UPSERT', 'total');
 
   // Extract sender info - Evolution API wraps data in 'data' field
@@ -278,6 +279,9 @@ async function handleUpsert(payload, context) {
     ? messageContent.body.substring(0, 50) + '...'
     : messageContent.body;
 
+  // A relink or list switch can happen during the archive write. Never route
+  // a message accepted by the previous list through the new phone's webhook.
+  if (routingRevision !== options.getRoutingRevision?.()) return { action: 'stored', reason: 'routing_changed' };
   // Check for mentions (if enabled and in group chat)
   const mentionEnabled = env.ENABLE_MENTION_DETECTION === 'true';
   if (mentionEnabled && sourceType === 'group' && connectedPhone) {
@@ -330,6 +334,7 @@ async function handleUpsert(payload, context) {
     }
   }
 
+  if (routingRevision !== options.getRoutingRevision?.()) return { action: 'stored', reason: 'routing_changed' };
   // Check if webhook is configured for this specific entity type (with fallback to default)
   const targetWebhook = webhookService.getWebhookForType(entityType);
 
@@ -479,6 +484,7 @@ async function handleSet(payload, context) {
  * Handle SEND_MESSAGE - Outgoing message sent
  */
 async function handleSend(payload, context) {
+  const routingRevision = options.getRoutingRevision?.();
   statsService.increment('SEND_MESSAGE', 'total');
 
   // Extract and store outgoing message
@@ -521,6 +527,7 @@ async function handleSend(payload, context) {
     }
   }
 
+  if (routingRevision !== options.getRoutingRevision?.()) return { action: 'stored', reason: 'routing_changed' };
   // Forward to webhook if configured (with fallback to default)
   const targetWebhook = webhookService.getWebhookForType(entityType);
 

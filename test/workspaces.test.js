@@ -30,6 +30,7 @@ async function fixture(t) {
   await Promise.all(workspaces.map(workspace => workspace.load()));
   workspaces.forEach(workspace => workspace.start());
   t.after(async () => { await Promise.all(workspaces.map(workspace => workspace.save())); await fs.rm(directory, { recursive: true, force: true }); });
+  for (const workspace of workspaces) await workspace.baileysService.connection(workspace.baileysService.getStatus());
   return { directory, workspaces, primary: workspaces[0], secondary: workspaces[1] };
 }
 async function listen(t, app) {
@@ -62,6 +63,148 @@ test('both number callbacks receive, filter and durably store their own conversa
   assert(reloaded.statsService.getRecentEvents().events.every(event => !event.messageBody?.includes('Primary')));
 });
 
+test('pairing another phone in the same tab separates its allowlist and forwarding, including after restart', async t => {
+  const { primary, secondary, directory } = await fixture(t);
+  const connect = (workspace, phoneNumber) => workspace.baileysService.connection({ status: 'connected', phoneNumber });
+  await connect(primary, '15550000000');
+  primary.config.allowedNumbers.push(contact);
+  primary.config.allowedGroups.push({ groupId: '120363000000000000', name: 'Work group', type: 'GENERAL' });
+  primary.config.customContactTypes = ['CLIENTS'];
+  primary.config.webhookUrl = 'https://example.invalid/business';
+  primary.config.typeWebhooks = { GENERAL: 'https://example.invalid/groups' };
+  await primary.saveConfig();
+  await connect(primary, '15550000002');
+  assert.deepEqual(primary.config.allowedNumbers, []);
+  assert.deepEqual(primary.config.allowedGroups, []);
+  assert.deepEqual(primary.config.customContactTypes, []);
+  assert.equal(primary.webhookService.getWebhookForType('GENERAL'), '');
+  await primary.baileysService.message(payload('work', 'Not on personal list'));
+  assert.equal(primary.messageStore.getStats().totalMessages, 0);
+  primary.config.allowedNumbers.push({ ...contact, name: 'Personal' });
+  await primary.saveConfig();
+  const restoredPath = path.join(directory, 'restarted');
+  await fs.mkdir(restoredPath);
+  await fs.copyFile(path.join(directory, 'primary', 'contacts.json'), path.join(restoredPath, 'contacts.json'));
+  const reloaded = createWorkspace({ accountId: 'primary', directory: restoredPath,
+    useLegacyServices: false, env: {}, baileysService: client('15550000002') });
+  await reloaded.load(); reloaded.start();
+  t.after(() => { reloaded.statsService.stopAutoSave(); reloaded.messageStore.stopAutoSave(); });
+  await connect(reloaded, '15550000002');
+  assert.equal(reloaded.config.allowedNumbers[0].name, 'Personal');
+  await connect(reloaded, '15550000000');
+  assert.deepEqual(reloaded.config.allowedNumbers, [contact]);
+  assert.equal(reloaded.config.allowedGroups[0].name, 'Work group');
+  assert(reloaded.validators.isValidContactType('CLIENTS'));
+  assert.equal(reloaded.webhookService.getUrl(), 'https://example.invalid/business');
+  assert.equal(reloaded.webhookService.getWebhookForType('GENERAL'), 'https://example.invalid/groups');
+  assert.deepEqual(secondary.config.allowedNumbers, []);
+});
+
+test('the live WhatsApp group picker discards results from a phone that was just replaced', async t => {
+  const { primary } = await fixture(t);
+  const app = express();
+  app.use(routes(primary, {}));
+  const base = await listen(t, app);
+  const revision = primary.routing.describe().revision;
+  primary.baileysService.fetchGroups = async () => {
+    await primary.baileysService.connection({ status: 'connected', phoneNumber: '15550000009' });
+    return [{ id: '120363000000000000@g.us', subject: 'Old work group' }];
+  };
+  const response = await fetch(base + '/baileys/groups', { headers: { 'X-Routing-Revision': revision } });
+  assert.equal(response.status, 409);
+  assert.equal(response.headers.get('X-Routing-Revision'), primary.routing.describe().revision);
+  assert.equal((await response.json()).groups, undefined);
+});
+
+test('relinking while an allowed message is being saved cannot send it to the next phone’s webhook', async t => {
+  const { primary } = await fixture(t);
+  primary.config.allowedNumbers.push(contact);
+  const save = primary.messageStore.save;
+  let release;
+  primary.messageStore.save = () => new Promise(resolve => { release = resolve; });
+  const pending = primary.baileysService.message(payload('in-flight', 'Business only'));
+  primary.messageStore.save = save;
+  assert.equal(typeof release, 'function');
+  await primary.baileysService.connection({ status: 'connected', phoneNumber: '15550000009' });
+  primary.webhookService.init('https://example.invalid/personal');
+  const deliveries = [];
+  primary.webhookService.forward = async message => deliveries.push(message);
+  release();
+  await pending;
+  assert.deepEqual(deliveries, []);
+});
+
+test('a legacy list can be separated and recovered after restart without exposing the backup or accepting stale edits', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'wa-legacy-'));
+  const file = path.join(directory, 'contacts.json');
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const url = 'https://example.invalid/work';
+  const legacy = { allowedNumbers: [contact], allowedGroups: [{ groupId: '120363000000000000', name: 'Work group', type: 'GENERAL' }],
+    webhookUrl: url, typeWebhooks: { GENERAL: url + '/groups' }, customContactTypes: ['CLIENT'] };
+  await fs.writeFile(file, JSON.stringify(legacy));
+  const load = async () => {
+    const workspace = createWorkspace({ directory, accountId: 'primary', env: {}, useLegacyServices: false, baileysService: client('15550000000') });
+    await workspace.load();
+    await workspace.routing.bind('15550000000');
+    const app = express(); app.use(express.json()); app.use(routes(workspace, {}));
+    const base = await listen(t, app);
+    const read = async path => (await fetch(base + path)).json();
+    const post = (path, body, revision) => fetch(base + path, { method: 'POST', headers: {
+      'Content-Type': 'application/json', 'X-WhatsApp-Account': 'primary', 'X-Routing-Revision': revision
+    }, body: JSON.stringify(body) });
+    return { workspace, read, post };
+  };
+  const first = await load();
+  const original = await first.read('/config');
+  const revision = original.routing.revision;
+  assert.deepEqual(original.contacts, legacy.allowedNumbers);
+  assert.equal(original.routing.phone, '15550000000');
+  assert.equal((await first.post('/config/list', { action: 'separate', revision }, revision)).status, 200);
+  assert.equal((await first.post('/contacts', { contacts: [contact] }, revision)).status, 409);
+  assert.equal((await first.post('/webhook', { url }, revision)).status, 409);
+  assert.equal((await first.post('/config/list', { action: 'restore', revision }, revision)).status, 409);
+  assert.equal(first.workspace.webhookService.getWebhookForType('GENERAL'), '');
+  const restarted = await load();
+  const clean = await restarted.read('/config');
+  assert.deepEqual(clean.contacts, []);
+  assert.deepEqual(clean.groups, []);
+  assert.equal(clean.routing.hasPrevious, true);
+  assert(!JSON.stringify(clean).includes('Work group'));
+  assert(!JSON.stringify(await restarted.read('/config/export')).includes(url));
+  const current = clean.routing.revision;
+  assert.equal((await restarted.post('/config/list', { action: 'restore', revision: current }, current)).status, 200);
+  const restored = await restarted.read('/config');
+  assert.deepEqual(restored.contacts, original.contacts);
+  assert.deepEqual(restored.groups, original.groups);
+  assert.equal(restored.webhookUrl, url);
+  assert.equal(restarted.workspace.webhookService.getWebhookForType('GENERAL'), url + '/groups');
+  assert(restarted.workspace.validators.isValidContactType('CLIENT'));
+});
+
+test('a failed list switch keeps the current filter, destinations and revision', async t => {
+  const { primary, directory } = await fixture(t);
+  primary.config.allowedNumbers.push(contact);
+  primary.config.webhookUrl = 'https://example.invalid/current';
+  primary.webhookService.init(primary.config.webhookUrl);
+  await primary.saveConfig();
+  const before = primary.routing.describe();
+  // Prevent the atomic writer from creating its temporary file.
+  const obstruction = path.join(directory, 'primary', 'contacts.json.tmp');
+  await fs.mkdir(obstruction);
+  try {
+    const pending = primary.routing.change('separate', before.revision);
+    assert.deepEqual(primary.config.allowedNumbers, [contact]);
+    assert.equal(primary.webhookService.getUrl(), 'https://example.invalid/current');
+    await assert.rejects(pending, { code: 'EISDIR' });
+    assert.deepEqual(primary.routing.describe(), before);
+    assert(!primary.routing.isChanging());
+    assert.deepEqual(primary.config.allowedNumbers, [contact]);
+    assert.equal(primary.webhookService.getUrl(), 'https://example.invalid/current');
+  } finally {
+    await fs.rmdir(obstruction);
+  }
+});
+
 test('connection, groups, custom types and media are independent for each workspace', async t => {
   const { primary, secondary } = await fixture(t);
   await primary.baileysService.connection({ status: 'connected', phoneNumber: '15550000000' });
@@ -70,6 +213,7 @@ test('connection, groups, custom types and media are independent for each worksp
   assert.equal(primary.connectionService.getState().phoneNumber, '15550000000');
   assert.equal(primary.connectionService.getStatus(), 'connected');
   assert.equal(secondary.connectionService.getStatus(), 'disconnected');
+  await secondary.baileysService.connection(secondary.baileysService.getStatus());
   secondary.validators.setCustomTypes(['SECONDARY_ONLY'], []);
   assert(secondary.validators.isValidContactType('SECONDARY_ONLY'));
   assert(!primary.validators.isValidContactType('SECONDARY_ONLY'));

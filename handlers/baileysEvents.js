@@ -27,10 +27,24 @@ function initialize() {
   // the first connection after startup, or after a disconnect alert was sent.
   let sentFirstConnectedAlert = false;
   let outageAlertSent = false;
+  let routingPhone = null;
+
+  function selectRouting(phone) {
+    const saved = options.bindRouting(phone);
+    routingPhone = phone;
+    eventRouter.setConnectedPhone(phone);
+    return saved?.catch(() => logger.error('Failed to persist WhatsApp routing ownership'));
+  }
 
   // Handle incoming messages from Baileys
-  baileysService.onMessage(async (payload) => {
+  baileysService.onMessage(async (payload, socketPhone = routingPhone) => {
     try {
+      // Reconnect sync can precede the open event. Use the socket identity,
+      // never a sender or account supplied in the message payload.
+      if (options.bindRouting) {
+        if (!socketPhone) throw new Error('Waiting for a verified WhatsApp routing profile');
+        if (socketPhone !== routingPhone) selectRouting(socketPhone);
+      }
       const event = payload.event || 'MESSAGES_UPSERT';
 
       logger.debug('Baileys message received', {
@@ -52,6 +66,18 @@ function initialize() {
   // Handle connection changes
   baileysService.onConnectionChange(async (update) => {
     logger.info('Baileys connection change', update);
+    let saved;
+    if (options.bindRouting && update.status === 'connected') {
+      try {
+        saved = selectRouting(update.phoneNumber);
+      } catch {
+        routingPhone = null;
+        logger.error('Could not verify WhatsApp routing ownership');
+        return;
+      }
+    } else if (options.bindRouting && ['waiting_qr', 'disconnected'].includes(update.status)) {
+      routingPhone = null;
+    }
 
     // Map Baileys status to connection service format
     const statusMap = {
@@ -69,6 +95,7 @@ function initialize() {
       phoneNumber: update.phoneNumber || null,
       reason: update.reason || 'baileys'
     });
+    if (saved) await saved;
 
     // Store QR code if available
     if (update.qrCode) {
@@ -130,7 +157,7 @@ function initialize() {
       });
     } else if (update.status === 'connected') {
       // Auto-allow the connected phone number
-      if (update.phoneNumber) {
+      if (!options.bindRouting && update.phoneNumber) {
         eventRouter.setConnectedPhone(update.phoneNumber);
       }
 
